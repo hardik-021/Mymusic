@@ -1,6 +1,8 @@
 package com.example.mymusic.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,10 +15,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.Album
@@ -32,7 +35,9 @@ import androidx.compose.material.icons.filled.NightsStay
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.Timer
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -48,10 +53,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import com.example.mymusic.BadgeProgress
 import com.example.mymusic.PlayerViewModel
 import com.example.mymusic.formatBadgeDate
@@ -89,76 +93,120 @@ fun BadgesScreen(vm: PlayerViewModel, onBack: () -> Unit) {
 
     Column(Modifier.fillMaxSize()) {
         TopBar("Listening badges", onBack)
-        LazyColumn(
+        LazyVerticalGrid(
+            columns = GridCells.Adaptive(minSize = Dimens.GridMinCellWidth),
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            contentPadding = PaddingValues(
+                start = Dimens.ScreenHorizontal,
+                end = Dimens.ScreenHorizontal,
+                top = Dimens.Space4,
+                bottom = Dimens.ScreenBottomPadding,
+            ),
+            horizontalArrangement = Arrangement.spacedBy(Dimens.Space12),
+            verticalArrangement = Arrangement.spacedBy(Dimens.Space12),
         ) {
-            item {
+            item(span = { GridItemSpan(maxLineSpan) }, key = "badges_summary") {
                 Surface(
-                    shape = RoundedCornerShape(20.dp),
-                    color = MaterialTheme.colorScheme.primaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    shape = AppShapes.Card,
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                    border = BorderStroke(Dimens.BorderHairline, MaterialTheme.colorScheme.outlineVariant),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Column(Modifier.padding(18.dp)) {
+                    Column(Modifier.padding(Dimens.CardPaddingMedium)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Default.EmojiEvents, null, modifier = Modifier.size(34.dp))
-                            Spacer(Modifier.width(12.dp))
+                            Box(
+                                modifier = Modifier.size(Dimens.BadgeRingSize),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                CircularProgressIndicator(
+                                    progress = { overallProgress },
+                                    modifier = Modifier.fillMaxSize(),
+                                    color = MaterialTheme.colorScheme.primary,
+                                    trackColor = MaterialTheme.colorScheme.outlineVariant,
+                                    strokeWidth = Dimens.BadgeRingStroke,
+                                    strokeCap = StrokeCap.Round,
+                                )
+                                Icon(
+                                    imageVector = Icons.Default.EmojiEvents,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(Dimens.BadgeIconSize),
+                                    tint = MaterialTheme.colorScheme.primary,
+                                )
+                            }
+                            Spacer(Modifier.width(Dimens.Space14))
                             Column(Modifier.weight(1f)) {
                                 Text(
-                                    "$unlockedCount of $totalCount unlocked",
+                                    text = "$unlockedCount of $totalCount unlocked",
                                     style = MaterialTheme.typography.titleLarge,
-                                    fontWeight = FontWeight.Bold,
                                 )
+                                Spacer(Modifier.height(Dimens.Space2))
                                 Text(
-                                    "Earned automatically as you play music, explore artists, and build playlists",
+                                    text = "Earned automatically as you play music, explore artists, and build playlists",
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
                         }
-                        Spacer(Modifier.height(14.dp))
+                        Spacer(Modifier.height(Dimens.Space14))
                         LinearProgressIndicator(
                             progress = { overallProgress },
-                            modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(Dimens.ProgressHeight)
+                                .clip(AppShapes.ProgressTrack),
+                            color = MaterialTheme.colorScheme.primary,
+                            trackColor = MaterialTheme.colorScheme.outlineVariant,
                         )
                     }
                 }
             }
 
-            item {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(
-                        selected = filter == "all",
-                        onClick = { filter = "all" },
-                        label = { Text("All ($totalCount)") },
+            item(span = { GridItemSpan(maxLineSpan) }, key = "badges_filters") {
+                val chipColors = FilterChipDefaults.filterChipColors(
+                    selectedContainerColor = MaterialTheme.colorScheme.primary,
+                    selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+                )
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(Dimens.Space8),
+                ) {
+                    val chips = listOf(
+                        "all" to "All ($totalCount)",
+                        "unlocked" to "Unlocked ($unlockedCount)",
+                        "progress" to "In progress (${totalCount - unlockedCount})",
                     )
-                    FilterChip(
-                        selected = filter == "unlocked",
-                        onClick = { filter = "unlocked" },
-                        label = { Text("Unlocked ($unlockedCount)") },
-                    )
-                    FilterChip(
-                        selected = filter == "progress",
-                        onClick = { filter = "progress" },
-                        label = { Text("In progress (${totalCount - unlockedCount})") },
-                    )
+                    chips.forEach { (id, label) ->
+                        val selected = filter == id
+                        FilterChip(
+                            selected = selected,
+                            onClick = { filter = id },
+                            label = { Text(label, style = MaterialTheme.typography.labelLarge) },
+                            shape = AppShapes.Pill,
+                            colors = chipColors,
+                            border = FilterChipDefaults.filterChipBorder(
+                                enabled = true,
+                                selected = selected,
+                                borderColor = MaterialTheme.colorScheme.outlineVariant,
+                            ),
+                        )
+                    }
                 }
             }
 
             if (shown.isEmpty()) {
-                item {
+                item(span = { GridItemSpan(maxLineSpan) }, key = "badges_empty") {
                     Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f),
+                        shape = AppShapes.Card,
+                        color = MaterialTheme.colorScheme.surfaceContainer,
                         contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        border = BorderStroke(Dimens.BorderHairline, MaterialTheme.colorScheme.outlineVariant),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Text(
-                            if (filter == "unlocked") "No badges unlocked yet. Start playing music to earn your first badge!"
+                            text = if (filter == "unlocked") "No badges unlocked yet. Start playing music to earn your first badge!"
                             else "You unlocked every badge!",
-                            modifier = Modifier.padding(20.dp),
+                            modifier = Modifier.padding(Dimens.CardPadding),
                             style = MaterialTheme.typography.bodyMedium,
                         )
                     }
@@ -174,91 +222,88 @@ fun BadgesScreen(vm: PlayerViewModel, onBack: () -> Unit) {
 
 @Composable
 private fun BadgeCard(badge: BadgeProgress) {
-    val container = if (badge.unlocked) {
-        MaterialTheme.colorScheme.secondaryContainer
-    } else {
-        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f)
-    }
-    val content = if (badge.unlocked) {
-        MaterialTheme.colorScheme.onSecondaryContainer
-    } else {
-        MaterialTheme.colorScheme.onSurfaceVariant
-    }
-
+    val unlocked = badge.unlocked
     Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = container,
-        contentColor = content,
+        shape = AppShapes.Card,
+        color = if (unlocked) MaterialTheme.colorScheme.surfaceContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+        contentColor = if (unlocked) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+        border = BorderStroke(
+            width = Dimens.BorderHairline,
+            color = if (unlocked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+        ),
         modifier = Modifier.fillMaxWidth(),
     ) {
-        Row(
-            Modifier.padding(14.dp),
-            verticalAlignment = Alignment.CenterVertically,
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(Dimens.SmallCardPadding),
+            verticalArrangement = Arrangement.spacedBy(Dimens.Space8),
         ) {
-            Box(
-                Modifier
-                    .size(48.dp)
-                    .clip(CircleShape)
-                    .background(
-                        if (badge.unlocked) MaterialTheme.colorScheme.primary
-                        else content.copy(alpha = 0.12f)
-                    ),
-                contentAlignment = Alignment.Center,
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(
-                    imageVector = badgeIcon(badge.id),
-                    contentDescription = null,
-                    tint = if (badge.unlocked) MaterialTheme.colorScheme.onPrimary else content.copy(alpha = 0.7f),
-                    modifier = Modifier.size(26.dp),
-                )
-            }
-            Spacer(Modifier.width(14.dp))
-            Column(Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        badge.title,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.weight(1f),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Spacer(Modifier.width(8.dp))
+                Box(
+                    Modifier
+                        .size(Dimens.BadgeIconBox)
+                        .clip(AppShapes.Pill)
+                        .background(
+                            if (unlocked) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.surfaceVariant,
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
                     Icon(
-                        imageVector = if (badge.unlocked) Icons.Default.CheckCircle else Icons.Default.Lock,
-                        contentDescription = if (badge.unlocked) "Unlocked" else "Locked",
-                        tint = if (badge.unlocked) MaterialTheme.colorScheme.primary else content.copy(alpha = 0.5f),
-                        modifier = Modifier.size(18.dp),
+                        imageVector = badgeIcon(badge.id),
+                        contentDescription = null,
+                        tint = if (unlocked) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(Dimens.BadgeIconSize),
                     )
                 }
-                Text(
-                    badge.description,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = content.copy(alpha = 0.82f),
+                Icon(
+                    imageVector = if (unlocked) Icons.Default.CheckCircle else Icons.Default.Lock,
+                    contentDescription = if (unlocked) "Unlocked" else "Locked",
+                    tint = if (unlocked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(Dimens.MediumIconSize),
                 )
-                Spacer(Modifier.height(8.dp))
-                LinearProgressIndicator(
-                    progress = { badge.fraction },
-                    modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)),
-                )
-                Spacer(Modifier.height(4.dp))
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(
-                        badge.progressText,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = content.copy(alpha = 0.78f),
-                    )
-                    if (badge.unlocked) {
-                        val dateText = badge.unlockedAtMs?.let { formatBadgeDate(it) }?.takeIf { it.isNotBlank() }
-                        Text(
-                            if (dateText != null) "Unlocked $dateText" else "Unlocked",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.primary,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                    }
-                }
             }
+            Text(
+                text = badge.title,
+                style = MaterialTheme.typography.titleSmall,
+                color = if (unlocked) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = badge.description,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                minLines = 2,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            LinearProgressIndicator(
+                progress = { badge.fraction },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(Dimens.ProgressSmallHeight)
+                    .clip(AppShapes.ProgressTrackSmall),
+                color = if (unlocked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                trackColor = MaterialTheme.colorScheme.outlineVariant,
+            )
+            val dateText = if (unlocked) badge.unlockedAtMs?.let { formatBadgeDate(it) }?.takeIf { it.isNotBlank() } else null
+            Text(
+                text = when {
+                    unlocked && dateText != null -> "Unlocked $dateText"
+                    unlocked -> "Unlocked"
+                    else -> badge.progressText
+                },
+                style = MaterialTheme.typography.labelSmall,
+                color = if (unlocked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }

@@ -1,8 +1,9 @@
 package com.example.mymusic.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -10,6 +11,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -17,91 +19,129 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
-import androidx.compose.material.icons.automirrored.filled.Sort
+import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Album
+import androidx.compose.material.icons.filled.ArrowDownward
+import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.QrCode2
+import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.NewReleases
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Shuffle
-import androidx.compose.material3.Button
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import com.example.mymusic.PlayerUi
 import com.example.mymusic.PlayerViewModel
 import com.example.mymusic.Song
 import com.example.mymusic.formatDurationBrief
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-private val tabs = listOf("For you", "Songs", "Playlists", "Albums", "Artists", "Folders", "Genres")
+private val libraryTabs = listOf("Songs", "Playlists", "Albums", "Artists", "Folders", "Genres")
+
+private val sortChoices = listOf(
+    "title" to "Title",
+    "artist" to "Artist",
+    "album" to "Album",
+    "added" to "Date added",
+    "duration" to "Length",
+)
 
 @Composable
-fun HomeScreen(vm: PlayerViewModel, ui: PlayerUi, artVersion: Int, dialogs: DialogState, nav: (Screen) -> Unit) {
-    val pager = rememberPagerState(pageCount = { tabs.size })
+fun HomeScreen(vm: PlayerViewModel, artVersion: Int, nav: (Screen) -> Unit) {
+    Column(Modifier.fillMaxSize()) {
+        TopBar("MyMusic", null, largeTitle = true) {
+            IconButton(onClick = { nav(Screen.Search) }) { Icon(Icons.Default.Search, "Search") }
+        }
+        ForYouTab(vm, artVersion, nav)
+    }
+}
+
+@Composable
+fun LibraryScreen(
+    vm: PlayerViewModel,
+    ui: PlayerUi,
+    artVersion: Int,
+    dialogs: DialogState,
+    initialTab: Int = 0,
+    onTabChange: (Int) -> Unit = {},
+    nav: (Screen) -> Unit,
+) {
+    val pager = rememberPagerState(
+        initialPage = initialTab.coerceIn(0, libraryTabs.lastIndex),
+        pageCount = { libraryTabs.size },
+    )
+    LaunchedEffect(pager.currentPage) { onTabChange(pager.currentPage) }
     val scope = rememberCoroutineScope()
     Column(Modifier.fillMaxSize()) {
-        TopBar("MyMusic", null) {
+        TopBar(libraryTabs[pager.currentPage], null, largeTitle = true) {
             IconButton(onClick = { nav(Screen.Search) }) { Icon(Icons.Default.Search, "Search") }
-            IconButton(onClick = { nav(Screen.Transfer) }) { Icon(Icons.Default.QrCode2, "Transfer") }
-            IconButton(onClick = { nav(Screen.Settings) }) { Icon(Icons.Default.Settings, "Settings") }
         }
         ScrollableTabRow(
             selectedTabIndex = pager.currentPage,
-            edgePadding = 8.dp,
+            edgePadding = Dimens.TabEdgePadding,
             containerColor = Color.Transparent,
-            divider = {}
+            contentColor = MaterialTheme.colorScheme.primary,
+            divider = {},
         ) {
-            tabs.forEachIndexed { i, t ->
+            libraryTabs.forEachIndexed { i, t ->
                 Tab(
                     selected = pager.currentPage == i,
                     onClick = { scope.launch { pager.animateScrollToPage(i) } },
-                    text = { Text(t) }
+                    selectedContentColor = MaterialTheme.colorScheme.primary,
+                    unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    text = { Text(t, style = MaterialTheme.typography.labelLarge) },
                 )
             }
         }
         HorizontalPager(pager, Modifier.fillMaxSize()) { page ->
             when (page) {
-                0 -> ForYouTab(vm, artVersion, nav)
-                1 -> SongsTab(vm, ui, artVersion, dialogs)
-                2 -> PlaylistsTab(vm, dialogs, nav)
-                3 -> AlbumsTab(vm, artVersion, nav)
-                4 -> ArtistsTab(vm, artVersion, nav)
-                5 -> FoldersTab(vm, artVersion, nav)
+                0 -> SongsTab(vm, ui, artVersion, dialogs)
+                1 -> PlaylistsTab(vm, artVersion, dialogs, nav)
+                2 -> AlbumsTab(vm, artVersion, nav)
+                3 -> ArtistsTab(vm, artVersion, nav)
+                4 -> FoldersTab(vm, artVersion, nav)
                 else -> GenresTab(vm, artVersion, nav)
             }
         }
@@ -120,20 +160,33 @@ private fun LazyListScope.songSection(
 ) {
     if (songs.isEmpty()) return
     item {
-        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-            TextButton(onClick = { nav(Screen.Detail(kind)) }) { Text("See all") }
-        }
+        SectionHeader(
+            title = title,
+            actionLabel = "See all",
+            onAction = { nav(Screen.Detail(kind)) },
+        )
     }
     item {
-        LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            itemsIndexed(songs) { i, s ->
-                Column(Modifier.width(120.dp).clickable { vm.play(songs, i) }) {
-                    SongArt(s, artVersion, 256, Modifier.size(120.dp), corner = 12.dp)
-                    Text(s.title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = Dimens.ScreenHorizontal),
+            horizontalArrangement = Arrangement.spacedBy(Dimens.Space12),
+        ) {
+            itemsIndexed(songs, key = { _, s -> "${kind}_${s.id}" }) { i, s ->
+                Column(Modifier.width(Dimens.CarouselArt).clickable { vm.play(songs, i) }) {
+                    AlbumArt(s, artVersion, 256, Modifier.size(Dimens.CarouselArt), corner = Dimens.CornerLarge)
+                    Spacer(Modifier.height(Dimens.Space6))
                     Text(
-                        s.artist, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
+                        text = s.title,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    Text(
+                        text = s.artist,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }
@@ -149,37 +202,89 @@ private fun ForYouTab(vm: PlayerViewModel, artVersion: Int, nav: (Screen) -> Uni
     val recentPlayed by vm.recentPlayed.collectAsState()
     val recap by vm.currentMonthRecap.collectAsState()
     val badges by vm.badges.collectAsState()
-    if (songs.isEmpty()) { EmptyState("No music found yet.\nCheck Settings → Library, or add songs to your phone."); return }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
+    var initialScanning by remember { mutableStateOf(songs.isEmpty()) }
+    LaunchedEffect(songs.isEmpty()) {
+        if (songs.isNotEmpty()) {
+            initialScanning = false
+        } else {
+            delay(800L)
+            initialScanning = false
+        }
+    }
+
+    if (initialScanning && songs.isEmpty()) {
+        LoadingState(message = "Loading music…")
+        return
+    }
+    if (songs.isEmpty()) {
+        EmptyState(
+            text = "No music found yet.\nCheck Settings → Library, or add songs to your phone.",
+            icon = Icons.Default.MusicNote,
+            actionLabel = "Refresh",
+            onAction = {
+                initialScanning = true
+                vm.loadLibrary()
+            },
+        )
+        return
+    }
+    LazyColumn(
+        Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(bottom = Dimens.ListBottomPadding),
+    ) {
         item {
-            Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Button(onClick = { vm.playShuffled(songs) }, modifier = Modifier.weight(1f)) {
-                    Icon(Icons.Default.Shuffle, null); Spacer(Modifier.width(8.dp)); Text("Shuffle all")
-                }
-                OutlinedButton(onClick = { nav(Screen.Detail("fav")) }, modifier = Modifier.weight(1f)) {
-                    Icon(Icons.Default.Favorite, null); Spacer(Modifier.width(8.dp)); Text("Favorites")
-                }
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(Dimens.ScreenHorizontal),
+                horizontalArrangement = Arrangement.spacedBy(Dimens.Space12),
+            ) {
+                PillButton(
+                    onClick = { vm.playShuffled(songs) },
+                    modifier = Modifier.weight(1f),
+                    text = "Shuffle all",
+                    icon = Icons.Default.Shuffle,
+                )
+                PillButton(
+                    onClick = { nav(Screen.Detail("fav")) },
+                    modifier = Modifier.weight(1f),
+                    text = "Favorites",
+                    icon = Icons.Default.Favorite,
+                    outlined = true,
+                )
             }
         }
         item {
             Surface(
                 onClick = { nav(Screen.Recap) },
-                modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 10.dp),
-                shape = RoundedCornerShape(16.dp),
-                color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.88f),
-                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(
+                        start = Dimens.ScreenHorizontal,
+                        end = Dimens.ScreenHorizontal,
+                        bottom = Dimens.Space10,
+                    ),
+                shape = AppShapes.Card,
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                contentColor = MaterialTheme.colorScheme.onSurface,
             ) {
                 Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = Dimens.CardPaddingCompact, vertical = Dimens.Space14),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(Icons.Default.BarChart, null, modifier = Modifier.size(28.dp))
-                    Spacer(Modifier.width(12.dp))
+                    Icon(
+                        imageVector = Icons.Default.BarChart,
+                        contentDescription = null,
+                        modifier = Modifier.size(Dimens.BannerIconSize),
+                        tint = MaterialTheme.colorScheme.primary,
+                    )
+                    Spacer(Modifier.width(Dimens.Space12))
                     Column(Modifier.weight(1f)) {
                         Text(
-                            "${recap.label} recap",
+                            text = "${recap.label} recap",
                             style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
                         )
                         val summary = if (recap.totalPlays > 0) {
                             "${recap.totalPlays} ${if (recap.totalPlays == 1) "play" else "plays"} · ${formatDurationBrief(recap.listenedMs)} listened"
@@ -187,12 +292,16 @@ private fun ForYouTab(vm: PlayerViewModel, artVersion: Int, nav: (Screen) -> Uni
                             "See your listening stats for this month"
                         }
                         Text(
-                            summary,
+                            text = summary,
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.82f),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Open monthly recap")
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                        contentDescription = "Open monthly recap",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
             }
         }
@@ -200,30 +309,46 @@ private fun ForYouTab(vm: PlayerViewModel, artVersion: Int, nav: (Screen) -> Uni
             val unlockedCount = badges.count { it.unlocked }
             Surface(
                 onClick = { nav(Screen.Badges) },
-                modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
-                shape = RoundedCornerShape(16.dp),
-                color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.88f),
-                contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(
+                        start = Dimens.ScreenHorizontal,
+                        end = Dimens.ScreenHorizontal,
+                        bottom = Dimens.Space12,
+                    ),
+                shape = AppShapes.Card,
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                contentColor = MaterialTheme.colorScheme.onSurface,
             ) {
                 Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = Dimens.CardPaddingCompact, vertical = Dimens.Space14),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(Icons.Default.EmojiEvents, null, modifier = Modifier.size(28.dp))
-                    Spacer(Modifier.width(12.dp))
+                    Icon(
+                        imageVector = Icons.Default.EmojiEvents,
+                        contentDescription = null,
+                        modifier = Modifier.size(Dimens.BannerIconSize),
+                        tint = MaterialTheme.colorScheme.primary,
+                    )
+                    Spacer(Modifier.width(Dimens.Space12))
                     Column(Modifier.weight(1f)) {
                         Text(
-                            "Listening badges",
+                            text = "Listening badges",
                             style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
                         )
                         Text(
-                            "$unlockedCount of ${badges.size} unlocked",
+                            text = "$unlockedCount of ${badges.size} unlocked",
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.82f),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Open listening badges")
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                        contentDescription = "Open listening badges",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
             }
         }
@@ -238,103 +363,393 @@ private fun ForYouTab(vm: PlayerViewModel, artVersion: Int, nav: (Screen) -> Uni
 @Composable
 private fun SongsTab(vm: PlayerViewModel, ui: PlayerUi, artVersion: Int, dialogs: DialogState) {
     val songs by vm.songs.collectAsState()
+    val favSongs by vm.favSongs.collectAsState()
+    val recentAdded by vm.recentAdded.collectAsState()
+    val mostPlayed by vm.mostPlayed.collectAsState()
+    val recentPlayed by vm.recentPlayed.collectAsState()
     val favs by vm.favorites.collectAsState()
     val settings by vm.settings.collectAsState()
-    var sortMenu by remember { mutableStateOf(false) }
-    if (songs.isEmpty()) { EmptyState("No songs to show."); return }
+
+    var filterKey by rememberSaveable { mutableStateOf("all") }
+    var scanning by remember { mutableStateOf(songs.isEmpty()) }
+    LaunchedEffect(songs.isEmpty()) {
+        if (songs.isNotEmpty()) {
+            scanning = false
+        } else {
+            delay(800L)
+            scanning = false
+        }
+    }
+
+    if (scanning && songs.isEmpty()) {
+        LoadingState(message = "Loading songs…")
+        return
+    }
+    if (songs.isEmpty()) {
+        EmptyState(
+            text = "No songs to show.\nAdd audio files or check excluded folders in Settings.",
+            icon = Icons.Default.MusicNote,
+            actionLabel = "Refresh",
+            onAction = {
+                scanning = true
+                vm.loadLibrary()
+            },
+        )
+        return
+    }
+
+    val displayedSongs = when (filterKey) {
+        "fav" -> favSongs
+        "recent_added" -> recentAdded
+        "most_played" -> mostPlayed
+        "recent_played" -> recentPlayed
+        else -> songs
+    }
+
+    val listState = rememberLazyListState()
+    val chipColors = FilterChipDefaults.filterChipColors(
+        selectedContainerColor = MaterialTheme.colorScheme.primary,
+        selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+        selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimary,
+    )
+
     SongList(
-        songs = songs, current = ui.current, artVersion = artVersion, favorites = favs,
+        songs = displayedSongs,
+        current = ui.current,
+        artVersion = artVersion,
+        favorites = favs,
+        isPlaying = ui.isPlaying,
+        state = listState,
         header = {
-            Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("${songs.size} songs", Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                IconButton(onClick = { vm.playShuffled(songs) }) { Icon(Icons.Default.Shuffle, "Shuffle all") }
-                Box {
-                    IconButton(onClick = { sortMenu = true }) { Icon(Icons.AutoMirrored.Filled.Sort, "Sort") }
-                    DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
-                        listOf("title" to "Title", "artist" to "Artist", "album" to "Album", "added" to "Date added", "duration" to "Length")
-                            .forEach { (key, label) ->
-                                DropdownMenuItem(
-                                    text = { Text(if (settings.sortKey == key) "• $label" else label) },
-                                    onClick = { vm.updateSettings { it.copy(sortKey = key) }; sortMenu = false }
-                                )
-                            }
-                        DropdownMenuItem(
-                            text = { Text(if (settings.sortAsc) "Ascending ↑ (tap to flip)" else "Descending ↓ (tap to flip)") },
-                            onClick = { vm.updateSettings { it.copy(sortAsc = !it.sortAsc) }; sortMenu = false }
+            Column(Modifier.fillMaxWidth().padding(top = Dimens.Space8)) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = Dimens.ScreenHorizontal),
+                    horizontalArrangement = Arrangement.spacedBy(Dimens.Space8),
+                ) {
+                    val filters = remember(songs.size, favSongs.size) {
+                        listOf(
+                            "all" to "All (${songs.size})",
+                            "fav" to "Favorites (${favSongs.size})",
+                            "recent_added" to "Recently added",
+                            "most_played" to "Most played",
+                            "recent_played" to "Recently played",
+                        )
+                    }
+                    filters.forEach { (key, label) ->
+                        FilterChip(
+                            selected = filterKey == key,
+                            onClick = { filterKey = key },
+                            label = { Text(label) },
+                            shape = AppShapes.Pill,
+                            colors = chipColors,
                         )
                     }
                 }
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = Dimens.ScreenHorizontal),
+                    horizontalArrangement = Arrangement.spacedBy(Dimens.Space8),
+                ) {
+                    FilterChip(
+                        selected = true,
+                        onClick = { vm.updateSettings { it.copy(sortAsc = !it.sortAsc) } },
+                        label = { Text(if (settings.sortAsc) "Ascending" else "Descending") },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = if (settings.sortAsc) Icons.Default.ArrowUpward else Icons.Default.ArrowDownward,
+                                contentDescription = "Toggle sort order",
+                                modifier = Modifier.size(Dimens.FavoriteIconSize),
+                            )
+                        },
+                        shape = AppShapes.Pill,
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            selectedLabelColor = MaterialTheme.colorScheme.onSurface,
+                            selectedLeadingIconColor = MaterialTheme.colorScheme.primary,
+                        ),
+                    )
+                    sortChoices.forEach { (key, label) ->
+                        val selected = settings.sortKey == key
+                        FilterChip(
+                            selected = selected,
+                            onClick = {
+                                if (selected) {
+                                    vm.updateSettings { it.copy(sortAsc = !it.sortAsc) }
+                                } else {
+                                    vm.updateSettings { it.copy(sortKey = key) }
+                                }
+                            },
+                            label = { Text(label) },
+                            shape = AppShapes.Pill,
+                            colors = chipColors,
+                        )
+                    }
+                }
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = Dimens.ScreenHorizontal, vertical = Dimens.Space8),
+                    horizontalArrangement = Arrangement.spacedBy(Dimens.Space12),
+                ) {
+                    PillButton(
+                        onClick = { vm.playShuffled(displayedSongs) },
+                        modifier = Modifier.weight(1f),
+                        text = "Shuffle all",
+                        icon = Icons.Default.Shuffle,
+                        enabled = displayedSongs.isNotEmpty(),
+                    )
+                    PillButton(
+                        onClick = { vm.play(displayedSongs, 0) },
+                        modifier = Modifier.weight(1f),
+                        text = "Play all",
+                        icon = Icons.Default.PlayArrow,
+                        outlined = true,
+                        enabled = displayedSongs.isNotEmpty(),
+                    )
+                }
+
+                Text(
+                    text = "${displayedSongs.size} songs",
+                    modifier = Modifier.padding(horizontal = Dimens.ScreenHorizontal, vertical = Dimens.Space4),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         },
-        onPlay = { vm.play(songs, it) },
-        onMore = { dialogs.more(it) }
+        emptyContent = {
+            EmptyState(
+                text = "No songs match this filter.",
+                icon = Icons.Default.MusicNote,
+                actionLabel = "Show all songs",
+                onAction = { filterKey = "all" },
+                modifier = Modifier.padding(top = Dimens.EmptyPadding),
+            )
+        },
+        onPlay = { vm.play(displayedSongs, it) },
+        onMore = { dialogs.more(it) },
     )
 }
 
 // ---------------------------------------------------------------- Playlists
 
 @Composable
-private fun PlaylistsTab(vm: PlayerViewModel, dialogs: DialogState, nav: (Screen) -> Unit) {
+private fun PlaylistsTab(vm: PlayerViewModel, artVersion: Int, dialogs: DialogState, nav: (Screen) -> Unit) {
     val playlists by vm.playlists.collectAsState()
     val fav by vm.favSongs.collectAsState()
     val recentAdded by vm.recentAdded.collectAsState()
     val mostPlayed by vm.mostPlayed.collectAsState()
     val recentPlayed by vm.recentPlayed.collectAsState()
     val songs by vm.songs.collectAsState()
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
-        item {
-            Row(
-                Modifier.fillMaxWidth().clickable { dialogs.newPlaylistWith = emptyList() }.padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(Icons.Default.Add, null, tint = MaterialTheme.colorScheme.primary)
-                Spacer(Modifier.width(16.dp))
-                Text("New playlist", color = MaterialTheme.colorScheme.primary)
+    val songsById = remember(songs) { songs.associateBy { it.id } }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(top = Dimens.Space4, bottom = Dimens.ListBottomPadding),
+        verticalArrangement = Arrangement.spacedBy(Dimens.Space8),
+    ) {
+        item(key = "new_playlist_btn") {
+            PillButton(
+                onClick = { dialogs.newPlaylistWith = emptyList() },
+                text = "New playlist",
+                icon = Icons.Default.Add,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = Dimens.ScreenHorizontal, vertical = Dimens.Space6),
+            )
+        }
+        item(key = "your_playlists_hdr") {
+            SectionHeader("Your playlists (${playlists.size})")
+        }
+        if (playlists.isEmpty()) {
+            item(key = "playlists_empty") {
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = Dimens.ScreenHorizontal),
+                    shape = AppShapes.Card,
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    border = BorderStroke(Dimens.BorderHairline, MaterialTheme.colorScheme.outlineVariant),
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = Dimens.CardPadding, vertical = Dimens.Space20),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.QueueMusic,
+                            contentDescription = null,
+                            modifier = Modifier.size(Dimens.HeroIconSize),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Spacer(Modifier.height(Dimens.Space8))
+                        Text(
+                            text = "No custom playlists yet.\nTap \"New playlist\" to create one.",
+                            textAlign = TextAlign.Center,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
             }
+        } else {
+            items(playlists, key = { it.id }) { p ->
+                val resolved = remember(p.songIds, songsById) { p.songIds.mapNotNull { songsById[it] } }
+                val count = resolved.size
+                val meta = if (count == 0) "0 songs" else "${count} ${if (count == 1) "song" else "songs"} • ${fmtTotal(resolved)}"
+                PlaylistCard(
+                    title = p.name,
+                    subtitle = meta,
+                    songs = resolved,
+                    artVersion = artVersion,
+                    placeholderIcon = Icons.AutoMirrored.Filled.QueueMusic,
+                    onClick = { nav(Screen.Detail("playlist", p.id.toString())) },
+                    trailing = {
+                        IconButton(onClick = { dialogs.playlistMenu = p }) {
+                            Icon(Icons.Default.MoreVert, "More")
+                        }
+                    },
+                )
+            }
+        }
+        item(key = "smart_playlists_hdr") {
+            Spacer(Modifier.height(Dimens.Space4))
+            SectionHeader("Smart playlists")
         }
         val auto = listOf(
-            Triple("Favorites", "fav", fav.size),
-            Triple("Recently added", "recent_added", recentAdded.size),
-            Triple("Most played", "most_played", mostPlayed.size),
-            Triple("Recently played", "recent_played", recentPlayed.size),
+            Triple("Favorites", "fav", fav to Icons.Default.Favorite),
+            Triple("Recently added", "recent_added", recentAdded to Icons.Default.NewReleases),
+            Triple("Most played", "most_played", mostPlayed to Icons.Default.BarChart),
+            Triple("Recently played", "recent_played", recentPlayed to Icons.Default.History),
         )
-        items(auto) { (name, kind, count) ->
-            ListRow(name, "$count songs", null, 0, { nav(Screen.Detail(kind)) }) {}
-        }
-        items(playlists, key = { it.id }) { p ->
-            val n = p.songIds.count { id -> songs.any { it.id == id } }
-            ListRow(p.name, "$n songs", null, 0, { nav(Screen.Detail("playlist", p.id.toString())) }) {
-                IconButton(onClick = { dialogs.playlistMenu = p }) { Icon(Icons.Default.MoreVert, "More") }
-            }
+        items(auto, key = { it.second }) { (name, kind, pair) ->
+            val (list, icon) = pair
+            val count = list.size
+            val meta = if (count == 0) "0 songs" else "${count} ${if (count == 1) "song" else "songs"} • ${fmtTotal(list)}"
+            PlaylistCard(
+                title = name,
+                subtitle = meta,
+                songs = list,
+                artVersion = artVersion,
+                placeholderIcon = icon,
+                onClick = { nav(Screen.Detail(kind)) },
+            )
         }
     }
 }
 
 @Composable
-private fun ListRow(
+private fun PlaylistCard(
+    title: String,
+    subtitle: String,
+    songs: List<Song>,
+    artVersion: Int,
+    placeholderIcon: ImageVector,
+    onClick: () -> Unit,
+    trailing: @Composable () -> Unit = {},
+) {
+    Surface(
+        onClick = onClick,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = Dimens.ScreenHorizontal),
+        shape = AppShapes.Card,
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        border = BorderStroke(Dimens.BorderHairline, MaterialTheme.colorScheme.outlineVariant),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(
+                    start = Dimens.Space12,
+                    top = Dimens.Space10,
+                    bottom = Dimens.Space10,
+                    end = Dimens.RowEndPadding,
+                ),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            PlaylistCollageArt(
+                songs = songs,
+                version = artVersion,
+                px = 192,
+                modifier = Modifier.size(Dimens.PlaylistCardArt),
+                corner = Dimens.CornerSmall,
+                placeholderIcon = placeholderIcon,
+            )
+            Spacer(Modifier.width(Dimens.Space14))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.titleMedium,
+                )
+                Spacer(Modifier.height(Dimens.Space2))
+                Text(
+                    text = subtitle,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            trailing()
+        }
+    }
+}
+
+@Composable
+private fun CollectionRowCard(
     title: String,
     subtitle: String,
     art: Song?,
     artVersion: Int,
+    placeholderIcon: ImageVector,
     onClick: () -> Unit,
-    trailing: @Composable () -> Unit,
 ) {
-    Row(
-        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(start = 16.dp, top = 8.dp, bottom = 8.dp, end = 4.dp),
-        verticalAlignment = Alignment.CenterVertically
+    Surface(
+        onClick = onClick,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = Dimens.ScreenHorizontal),
+        shape = AppShapes.SmallCard,
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        border = BorderStroke(Dimens.BorderHairline, MaterialTheme.colorScheme.outlineVariant),
     ) {
-        if (art != null) {
-            SongArt(art, artVersion, 128, Modifier.size(48.dp))
-            Spacer(Modifier.width(12.dp))
-        } else {
-            Icon(Icons.AutoMirrored.Filled.PlaylistAdd, null, Modifier.size(48.dp).padding(8.dp), tint = MaterialTheme.colorScheme.primary)
-            Spacer(Modifier.width(12.dp))
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(Dimens.Space12),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            AlbumArt(
+                song = art,
+                version = artVersion,
+                px = 128,
+                modifier = Modifier.size(Dimens.SongRowArt),
+                corner = Dimens.CornerSmall,
+                placeholderIcon = placeholderIcon,
+            )
+            Spacer(Modifier.width(Dimens.Space12))
+            Column(Modifier.weight(1f)) {
+                Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleSmall)
+                Spacer(Modifier.height(Dimens.Space2))
+                Text(
+                    text = subtitle,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
-        Column(Modifier.weight(1f)) {
-            Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge)
-            Text(subtitle, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        trailing()
     }
 }
 
@@ -343,19 +758,62 @@ private fun ListRow(
 @Composable
 private fun AlbumsTab(vm: PlayerViewModel, artVersion: Int, nav: (Screen) -> Unit) {
     val albums by vm.albums.collectAsState()
-    if (albums.isEmpty()) { EmptyState("No albums."); return }
+    if (albums.isEmpty()) {
+        EmptyState(
+            text = "No albums yet.\nAlbums appear automatically from your music library.",
+            icon = Icons.Default.Album,
+        )
+        return
+    }
     LazyVerticalGrid(
-        columns = GridCells.Fixed(2),
-        contentPadding = PaddingValues(12.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-        modifier = Modifier.fillMaxSize()
+        columns = GridCells.Adaptive(minSize = Dimens.GridMinCellWidth),
+        contentPadding = PaddingValues(
+            start = Dimens.ScreenHorizontal,
+            end = Dimens.ScreenHorizontal,
+            top = Dimens.Space4,
+            bottom = Dimens.ListBottomPadding,
+        ),
+        horizontalArrangement = Arrangement.spacedBy(Dimens.Space12),
+        verticalArrangement = Arrangement.spacedBy(Dimens.Space12),
+        modifier = Modifier.fillMaxSize(),
     ) {
+        item(span = { GridItemSpan(maxLineSpan) }, key = "albums_hdr") {
+            SectionHeader("All albums (${albums.size})", horizontalPadding = Dimens.ElevationNone)
+        }
         items(albums, key = { it.id }) { a ->
-            Column(Modifier.clickable { nav(Screen.Detail("album", a.id.toString())) }) {
-                SongArt(a.songs.first(), artVersion, 400, Modifier.fillMaxWidth().aspectRatio(1f), corner = 12.dp)
-                Text(a.name, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
-                Text(a.artist, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Surface(
+                onClick = { nav(Screen.Detail("album", a.id.toString())) },
+                shape = AppShapes.Card,
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                border = BorderStroke(Dimens.BorderHairline, MaterialTheme.colorScheme.outlineVariant),
+            ) {
+                Column(Modifier.fillMaxWidth()) {
+                    AlbumArt(
+                        song = a.songs.first(),
+                        version = artVersion,
+                        px = 400,
+                        modifier = Modifier.fillMaxWidth().aspectRatio(1f),
+                        corner = Dimens.CornerLarge,
+                        placeholderIconSize = Dimens.HeroIconSize,
+                        placeholderIcon = Icons.Default.Album,
+                    )
+                    Column(Modifier.padding(horizontal = Dimens.Space12, vertical = Dimens.Space10)) {
+                        Text(
+                            text = a.name,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            style = MaterialTheme.typography.titleSmall,
+                        )
+                        Spacer(Modifier.height(Dimens.Space2))
+                        Text(
+                            text = a.artist,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
             }
         }
     }
@@ -364,10 +822,69 @@ private fun AlbumsTab(vm: PlayerViewModel, artVersion: Int, nav: (Screen) -> Uni
 @Composable
 private fun ArtistsTab(vm: PlayerViewModel, artVersion: Int, nav: (Screen) -> Unit) {
     val artists by vm.artists.collectAsState()
-    if (artists.isEmpty()) { EmptyState("No artists."); return }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
+    if (artists.isEmpty()) {
+        EmptyState(
+            text = "No artists yet.\nArtists appear automatically from your music library.",
+            icon = Icons.Default.Person,
+        )
+        return
+    }
+    LazyVerticalGrid(
+        columns = GridCells.Adaptive(minSize = Dimens.GridMinCellWidth),
+        contentPadding = PaddingValues(
+            start = Dimens.ScreenHorizontal,
+            end = Dimens.ScreenHorizontal,
+            top = Dimens.Space4,
+            bottom = Dimens.ListBottomPadding,
+        ),
+        horizontalArrangement = Arrangement.spacedBy(Dimens.Space12),
+        verticalArrangement = Arrangement.spacedBy(Dimens.Space12),
+        modifier = Modifier.fillMaxSize(),
+    ) {
+        item(span = { GridItemSpan(maxLineSpan) }, key = "artists_hdr") {
+            SectionHeader("All artists (${artists.size})", horizontalPadding = Dimens.ElevationNone)
+        }
         items(artists, key = { it.name }) { a ->
-            ListRow(a.name, "${a.albumCount} albums • ${a.songs.size} songs", a.songs.first(), artVersion, { nav(Screen.Detail("artist", a.name)) }) {}
+            Surface(
+                onClick = { nav(Screen.Detail("artist", a.name)) },
+                shape = AppShapes.Card,
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                border = BorderStroke(Dimens.BorderHairline, MaterialTheme.colorScheme.outlineVariant),
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = Dimens.Space12, vertical = Dimens.Space16),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    AlbumArt(
+                        song = a.songs.first(),
+                        version = artVersion,
+                        px = 256,
+                        modifier = Modifier.size(Dimens.ArtistAvatarSize),
+                        corner = Dimens.CircleClipRadius,
+                        placeholderIconSize = Dimens.NoPermissionIconSize,
+                        placeholderIcon = Icons.Default.Person,
+                    )
+                    Spacer(Modifier.height(Dimens.Space12))
+                    Text(
+                        text = a.name,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.Center,
+                        style = MaterialTheme.typography.titleSmall,
+                    )
+                    Spacer(Modifier.height(Dimens.Space2))
+                    Text(
+                        text = "${a.songs.size} ${if (a.songs.size == 1) "song" else "songs"}",
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.Center,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
         }
     }
 }
@@ -375,10 +892,25 @@ private fun ArtistsTab(vm: PlayerViewModel, artVersion: Int, nav: (Screen) -> Un
 @Composable
 private fun FoldersTab(vm: PlayerViewModel, artVersion: Int, nav: (Screen) -> Unit) {
     val folders by vm.folders.collectAsState()
-    if (folders.isEmpty()) { EmptyState("No folders."); return }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
+    if (folders.isEmpty()) {
+        EmptyState("No folders found.", icon = Icons.Default.Folder)
+        return
+    }
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(top = Dimens.Space4, bottom = Dimens.ListBottomPadding),
+        verticalArrangement = Arrangement.spacedBy(Dimens.Space8),
+    ) {
+        item(key = "folders_hdr") { SectionHeader("All folders (${folders.size})") }
         items(folders, key = { it.path }) { f ->
-            ListRow(f.name, "${f.songs.size} songs • ${f.path}", f.songs.first(), artVersion, { nav(Screen.Detail("folder", f.path)) }) {}
+            CollectionRowCard(
+                title = f.name,
+                subtitle = "${f.songs.size} ${if (f.songs.size == 1) "song" else "songs"} • ${f.path}",
+                art = f.songs.first(),
+                artVersion = artVersion,
+                placeholderIcon = Icons.Default.Folder,
+                onClick = { nav(Screen.Detail("folder", f.path)) },
+            )
         }
     }
 }
@@ -386,10 +918,25 @@ private fun FoldersTab(vm: PlayerViewModel, artVersion: Int, nav: (Screen) -> Un
 @Composable
 private fun GenresTab(vm: PlayerViewModel, artVersion: Int, nav: (Screen) -> Unit) {
     val genres by vm.genres.collectAsState()
-    if (genres.isEmpty()) { EmptyState("No genres found. Genres come from your files' tags."); return }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
+    if (genres.isEmpty()) {
+        EmptyState("No genres found. Genres come from your files' tags.", icon = Icons.Default.MusicNote)
+        return
+    }
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(top = Dimens.Space4, bottom = Dimens.ListBottomPadding),
+        verticalArrangement = Arrangement.spacedBy(Dimens.Space8),
+    ) {
+        item(key = "genres_hdr") { SectionHeader("All genres (${genres.size})") }
         items(genres, key = { it.name }) { g ->
-            ListRow(g.name, "${g.songs.size} songs", g.songs.first(), artVersion, { nav(Screen.Detail("genre", g.name)) }) {}
+            CollectionRowCard(
+                title = g.name,
+                subtitle = "${g.songs.size} ${if (g.songs.size == 1) "song" else "songs"}",
+                art = g.songs.first(),
+                artVersion = artVersion,
+                placeholderIcon = Icons.Default.MusicNote,
+                onClick = { nav(Screen.Detail("genre", g.name)) },
+            )
         }
     }
 }

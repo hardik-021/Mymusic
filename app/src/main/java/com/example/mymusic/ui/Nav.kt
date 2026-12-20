@@ -10,6 +10,7 @@ import com.example.mymusic.Song
 
 sealed interface Screen {
     data object Home : Screen
+    data object Library : Screen
     /** kind: album | artist | folder | genre | playlist | fav | recent_added | most_played | recent_played */
     data class Detail(val kind: String, val key: String = "") : Screen
     data object Search : Screen

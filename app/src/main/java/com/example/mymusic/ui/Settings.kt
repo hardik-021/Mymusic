@@ -3,11 +3,14 @@ package com.example.mymusic.ui
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -17,15 +20,29 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Album
+import androidx.compose.material.icons.filled.Backup
+import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.material.icons.filled.FolderOff
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.QrCode2
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Restore
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -38,27 +55,113 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.vector.ImageVector
 import com.example.mymusic.PlayerViewModel
 
 @Composable
-private fun SettingRow(title: String, subtitle: String? = null, onClick: () -> Unit) {
-    Column(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 14.dp)) {
-        Text(title, style = MaterialTheme.typography.bodyLarge)
-        if (subtitle != null) {
-            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+private fun SettingsGroupCard(
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = Dimens.ScreenHorizontal),
+        shape = AppShapes.Card,
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        border = BorderStroke(Dimens.BorderHairline, MaterialTheme.colorScheme.outlineVariant),
+    ) {
+        Column(Modifier.fillMaxWidth(), content = content)
+    }
+}
+
+@Composable
+private fun SettingRow(
+    title: String,
+    subtitle: String? = null,
+    icon: ImageVector? = null,
+    showChevron: Boolean = false,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = Dimens.ScreenHorizontal, vertical = Dimens.SettingRowVertical),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (icon != null) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                modifier = Modifier.size(Dimens.MediumIconSize),
+                tint = MaterialTheme.colorScheme.primary,
+            )
+            Spacer(Modifier.width(Dimens.Space14))
+        }
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge)
+            if (subtitle != null) {
+                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        if (showChevron) {
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }
 
 @Composable
-fun SettingsScreen(vm: PlayerViewModel, nav: (Screen) -> Unit, onBack: () -> Unit) {
+private fun SettingSwitchRow(
+    title: String,
+    subtitle: String,
+    icon: ImageVector,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onCheckedChange(!checked) }
+            .padding(horizontal = Dimens.ScreenHorizontal, vertical = Dimens.Space10),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            modifier = Modifier.size(Dimens.MediumIconSize),
+            tint = MaterialTheme.colorScheme.primary,
+        )
+        Spacer(Modifier.width(Dimens.Space14))
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge)
+            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Spacer(Modifier.width(Dimens.Space8))
+        Switch(checked = checked, onCheckedChange = onCheckedChange)
+    }
+}
+
+@Composable
+fun SettingsScreen(vm: PlayerViewModel, nav: (Screen) -> Unit, onBack: (() -> Unit)? = null) {
     val settings by vm.settings.collectAsState()
     val hidden by vm.hiddenSongs.collectAsState()
     val folders by vm.folderChoices.collectAsState()
     var minSec by remember(settings.minDurationSec) { mutableFloatStateOf(settings.minDurationSec.toFloat()) }
     var showFolders by remember { mutableStateOf(false) }
     var showHidden by remember { mutableStateOf(false) }
+    val darkEnabled = isDarkPalette(settings)
+    val themeName = remember(settings.themeId) {
+        when (settings.themeId) {
+            "auto" -> "System"
+            "dark", "system" -> "Dark"
+            else -> Palettes.firstOrNull { it.id == settings.themeId }?.name ?: "Dark"
+        }
+    }
 
     val exporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri != null) vm.exportBackup(uri)
@@ -68,93 +171,218 @@ fun SettingsScreen(vm: PlayerViewModel, nav: (Screen) -> Unit, onBack: () -> Uni
     }
 
     Column(Modifier.fillMaxSize()) {
-        TopBar("Settings", onBack)
-        Column(Modifier.verticalScroll(rememberScrollState())) {
-            SectionTitle("Appearance")
-            SettingRow("Themes & backgrounds", "Colors, player style, custom background") { nav(Screen.Themes) }
-
-            SectionTitle("Library")
-            Column(Modifier.padding(horizontal = 16.dp)) {
-                Text("Hide songs shorter than ${minSec.toInt()} seconds", style = MaterialTheme.typography.bodyLarge)
-                Slider(
-                    value = minSec, onValueChange = { minSec = it },
-                    onValueChangeFinished = { vm.setMinDuration(minSec.toInt()) },
-                    valueRange = 0f..120f
+        TopBar("Settings", onBack, largeTitle = onBack == null)
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState()),
+        ) {
+            SectionHeader("Appearance")
+            SettingsGroupCard {
+                SettingSwitchRow(
+                    title = "Dark mode",
+                    subtitle = if (darkEnabled) "Clean dark charcoal surfaces" else "Clean light minimal surfaces",
+                    icon = Icons.Default.DarkMode,
+                    checked = darkEnabled,
+                    onCheckedChange = { wantDark ->
+                        vm.updateSettings { it.copy(themeId = if (wantDark) "system" else "light") }
+                    },
                 )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                SettingSwitchRow(
+                    title = "Vinyl player style",
+                    subtitle = if (settings.playerStyle == "vinyl") "Spinning vinyl disc in Now Playing" else "Rounded album cover in Now Playing",
+                    icon = Icons.Default.Album,
+                    checked = settings.playerStyle == "vinyl",
+                    onCheckedChange = { vinyl ->
+                        vm.updateSettings { it.copy(playerStyle = if (vinyl) "vinyl" else "cover") }
+                    },
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                SettingRow(
+                    title = "Themes & backgrounds",
+                    subtitle = "$themeName • Colors, player backdrop, custom image",
+                    icon = Icons.Default.Palette,
+                    showChevron = true,
+                ) { nav(Screen.Themes) }
             }
-            SettingRow("Excluded folders", "${settings.excludedFolders.size} excluded") { showFolders = true }
-            SettingRow("Hidden songs", "${hidden.size} hidden") { showHidden = true }
-            SettingRow("Refresh library", "Re-read the songs on your phone") { vm.loadLibrary() }
 
-            SectionTitle("Transfer & backup")
-            SettingRow("Phone-to-phone transfer", "Send or receive songs and playlists via QR code or PIN") {
-                nav(Screen.Transfer)
-            }
-            Text(
-                "Saves your playlists, favorites, play counts, hidden songs and settings to a file.",
-                Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Button(onClick = { exporter.launch("mymusic-backup.json") }, modifier = Modifier.weight(1f)) { Text("Back up") }
-                OutlinedButton(onClick = { importer.launch(arrayOf("application/json", "*/*")) }, modifier = Modifier.weight(1f)) { Text("Restore") }
+            Spacer(Modifier.height(Dimens.Space8))
+            SectionHeader("Library")
+            SettingsGroupCard {
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = Dimens.ScreenHorizontal, vertical = Dimens.SettingRowVertical),
+                ) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Text("Minimum song length", style = MaterialTheme.typography.bodyLarge)
+                        Text("${minSec.toInt()}s", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                    }
+                    Text(
+                        text = "Hide audio clips shorter than ${minSec.toInt()} seconds",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Slider(
+                        value = minSec,
+                        onValueChange = { minSec = it },
+                        onValueChangeFinished = { vm.setMinDuration(minSec.toInt()) },
+                        valueRange = 0f..120f,
+                    )
+                }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                SettingRow(
+                    title = "Excluded folders",
+                    subtitle = "${settings.excludedFolders.size} excluded",
+                    icon = Icons.Default.FolderOff,
+                    showChevron = true,
+                ) { showFolders = true }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                SettingRow(
+                    title = "Hidden songs",
+                    subtitle = "${hidden.size} hidden",
+                    icon = Icons.Default.VisibilityOff,
+                    showChevron = true,
+                ) { showHidden = true }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                SettingRow(
+                    title = "Refresh library",
+                    subtitle = "Re-read the songs stored on your phone",
+                    icon = Icons.Default.Refresh,
+                ) { vm.loadLibrary() }
             }
 
-            SectionTitle("About")
-            Text(
-                "MyMusic 1.0 — a personal, ad-free player. Cover art and tags you edit are saved inside your audio files.",
-                Modifier.padding(horizontal = 16.dp, vertical = 4.dp), style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Spacer(Modifier.height(32.dp))
+            Spacer(Modifier.height(Dimens.Space8))
+            SectionHeader("Transfer & backup")
+            SettingsGroupCard {
+                SettingRow(
+                    title = "Phone-to-phone transfer",
+                    subtitle = "Send or receive songs and playlists via QR code or PIN",
+                    icon = Icons.Default.QrCode2,
+                    showChevron = true,
+                ) { nav(Screen.Transfer) }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(Dimens.ScreenHorizontal),
+                    verticalArrangement = Arrangement.spacedBy(Dimens.Space10),
+                ) {
+                    Text(
+                        text = "Saves your playlists, favorites, play counts, hidden songs and settings to a file.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(Dimens.Space12),
+                    ) {
+                        PillButton(
+                            onClick = { exporter.launch("mymusic-backup.json") },
+                            modifier = Modifier.weight(1f),
+                            text = "Back up",
+                            icon = Icons.Default.Backup,
+                        )
+                        PillButton(
+                            onClick = { importer.launch(arrayOf("application/json", "*/*")) },
+                            modifier = Modifier.weight(1f),
+                            text = "Restore",
+                            icon = Icons.Default.Restore,
+                            outlined = true,
+                        )
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(Dimens.Space8))
+            SectionHeader("About")
+            SettingsGroupCard {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(Dimens.ScreenHorizontal),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Info,
+                        contentDescription = null,
+                        modifier = Modifier.size(Dimens.MediumIconSize),
+                        tint = MaterialTheme.colorScheme.primary,
+                    )
+                    Spacer(Modifier.width(Dimens.Space14))
+                    Text(
+                        text = "MyMusic 1.0 — a personal, ad-free player. Cover art and tags you edit are saved inside your audio files.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            Spacer(Modifier.height(Dimens.SettingsBottomPadding))
         }
     }
 
     if (showFolders) {
         AlertDialog(
             onDismissRequest = { showFolders = false },
-            title = { Text("Excluded folders") },
+            shape = AppShapes.Card,
+            containerColor = MaterialTheme.colorScheme.surfaceContainer,
+            title = { Text("Excluded folders", style = MaterialTheme.typography.titleLarge) },
             text = {
-                Column(Modifier.verticalScroll(rememberScrollState())) {
-                    folders.forEach { f ->
-                        val excluded = f.path in settings.excludedFolders
-                        Row(
-                            Modifier.fillMaxWidth().clickable {
-                                vm.updateSettings { s ->
-                                    s.copy(excludedFolders = if (excluded) s.excludedFolders - f.path else s.excludedFolders + f.path)
+                if (folders.isEmpty()) {
+                    Text("No folders detected.", style = MaterialTheme.typography.bodyMedium)
+                } else {
+                    Column(Modifier.verticalScroll(rememberScrollState())) {
+                        folders.forEach { f ->
+                            val excluded = f.path in settings.excludedFolders
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(AppShapes.SmallCard)
+                                    .clickable {
+                                        vm.updateSettings { s ->
+                                            s.copy(excludedFolders = if (excluded) s.excludedFolders - f.path else s.excludedFolders + f.path)
+                                        }
+                                    }
+                                    .padding(vertical = Dimens.Space4),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Checkbox(excluded, null)
+                                Column(Modifier.padding(start = Dimens.Space8)) {
+                                    Text(f.name, maxLines = 1, style = MaterialTheme.typography.bodyLarge)
+                                    Text(
+                                        "${f.songs.size} songs",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
                                 }
-                            },
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Checkbox(excluded, null)
-                            Column(Modifier.padding(start = 8.dp, top = 6.dp, bottom = 6.dp)) {
-                                Text(f.name, maxLines = 1)
-                                Text("${f.songs.size} songs", style = MaterialTheme.typography.bodySmall)
                             }
                         }
                     }
                 }
             },
-            confirmButton = { TextButton(onClick = { showFolders = false }) { Text("Done") } }
+            confirmButton = { TextButton(onClick = { showFolders = false }) { Text("Done") } },
         )
     }
 
     if (showHidden) {
         AlertDialog(
             onDismissRequest = { showHidden = false },
-            title = { Text("Hidden songs") },
+            shape = AppShapes.Card,
+            containerColor = MaterialTheme.colorScheme.surfaceContainer,
+            title = { Text("Hidden songs", style = MaterialTheme.typography.titleLarge) },
             text = {
-                if (hidden.isEmpty()) Text("No hidden songs.")
+                if (hidden.isEmpty()) Text("No hidden songs.", style = MaterialTheme.typography.bodyMedium)
                 else Column(Modifier.verticalScroll(rememberScrollState())) {
                     hidden.forEach { s ->
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            Text(s.title, Modifier.weight(1f), maxLines = 1)
+                            Text(s.title, Modifier.weight(1f), maxLines = 1, style = MaterialTheme.typography.bodyLarge)
                             TextButton(onClick = { vm.unhide(s) }) { Text("Unhide") }
                         }
                     }
                 }
             },
-            confirmButton = { TextButton(onClick = { showHidden = false }) { Text("Done") } }
+            confirmButton = { TextButton(onClick = { showHidden = false }) { Text("Done") } },
         )
     }
 }
@@ -167,74 +395,167 @@ fun ThemesScreen(vm: PlayerViewModel, onBack: () -> Unit) {
         if (uri != null) vm.setCustomBackground(uri)
     }
     val pickImage = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
+    val chipColors = FilterChipDefaults.filterChipColors(
+        selectedContainerColor = MaterialTheme.colorScheme.primary,
+        selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+    )
 
     Column(Modifier.fillMaxSize()) {
         TopBar("Themes & backgrounds", onBack)
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 32.dp)) {
-            SectionTitle("Colors")
-            val choices = listOf("system" to "System") + Palettes.map { it.id to it.name }
-            Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                choices.chunked(4).forEach { row ->
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        row.forEach { (id, name) ->
-                            val pal = Palettes.firstOrNull { it.id == id }
-                            val selected = settings.themeId == id
-                            Column(
-                                Modifier.weight(1f).clickable { vm.updateSettings { it.copy(themeId = id) } },
-                                horizontalAlignment = Alignment.CenterHorizontally
-                            ) {
-                                Row(
-                                    Modifier.size(56.dp).clip(CircleShape)
-                                        .background(pal?.background ?: MaterialTheme.colorScheme.surfaceVariant)
-                                        .border(if (selected) 3.dp else 1.dp, if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline, CircleShape),
-                                    horizontalArrangement = Arrangement.Center,
-                                    verticalAlignment = Alignment.CenterVertically
+        Column(
+            Modifier
+                .verticalScroll(rememberScrollState())
+                .padding(bottom = Dimens.SettingsBottomPadding),
+        ) {
+            SectionHeader("Colors")
+            SettingsGroupCard {
+                val choices = Palettes.map { it.id to it.name } + listOf("auto" to "System")
+                Column(
+                    Modifier.padding(Dimens.ScreenHorizontal),
+                    verticalArrangement = Arrangement.spacedBy(Dimens.Space12),
+                ) {
+                    choices.chunked(4).forEach { row ->
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Dimens.Space12)) {
+                            row.forEach { (id, name) ->
+                                val pal = Palettes.firstOrNull { it.id == id }
+                                val selected = settings.themeId == id || (id == "system" && settings.themeId == "dark")
+                                Column(
+                                    Modifier.weight(1f).clickable { vm.updateSettings { it.copy(themeId = id) } },
+                                    horizontalAlignment = Alignment.CenterHorizontally,
                                 ) {
-                                    Spacer(Modifier.size(24.dp).clip(CircleShape).background(pal?.primary ?: MaterialTheme.colorScheme.primary))
+                                    Row(
+                                        Modifier
+                                            .size(Dimens.ThemeSwatchSize)
+                                            .clip(AppShapes.Pill)
+                                            .background(pal?.background ?: MaterialTheme.colorScheme.surfaceVariant)
+                                            .border(
+                                                width = if (selected) Dimens.BorderSelected else Dimens.BorderHairline,
+                                                color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+                                                shape = AppShapes.Pill,
+                                            ),
+                                        horizontalArrangement = Arrangement.Center,
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Spacer(
+                                            Modifier
+                                                .size(Dimens.ThemeSwatchInner)
+                                                .clip(AppShapes.Pill)
+                                                .background(pal?.primary ?: MaterialTheme.colorScheme.primary),
+                                        )
+                                    }
+                                    Spacer(Modifier.height(Dimens.Space4))
+                                    Text(name, style = MaterialTheme.typography.labelSmall)
                                 }
-                                Text(name, style = MaterialTheme.typography.labelSmall)
                             }
+                            repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
                         }
-                        repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
                     }
                 }
             }
 
-            SectionTitle("Player style")
-            Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(settings.playerStyle == "cover", { vm.updateSettings { it.copy(playerStyle = "cover") } }, { Text("Cover") })
-                FilterChip(settings.playerStyle == "vinyl", { vm.updateSettings { it.copy(playerStyle = "vinyl") } }, { Text("Vinyl record") })
-            }
-
-            SectionTitle("Player background")
-            Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(settings.playerBg == "plain", { vm.updateSettings { it.copy(playerBg = "plain") } }, { Text("Plain") })
-                FilterChip(settings.playerBg == "blur", { vm.updateSettings { it.copy(playerBg = "blur") } }, { Text("Blurred cover") })
-                FilterChip(settings.playerBg == "image", { vm.updateSettings { it.copy(playerBg = "image") } }, { Text("My image") })
-            }
-
-            SectionTitle("App background")
-            Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(settings.appBg == "none", { vm.updateSettings { it.copy(appBg = "none") } }, { Text("None") })
-                FilterChip(settings.appBg == "image", { vm.updateSettings { it.copy(appBg = "image") } }, { Text("My image") })
-            }
-
-            SectionTitle("Custom image")
-            Column(Modifier.padding(horizontal = 16.dp)) {
-                OutlinedButton(onClick = { pickImage() }) {
-                    Text(if (settings.bgVersion == 0) "Choose an image" else "Change image")
+            Spacer(Modifier.height(Dimens.Space8))
+            SectionHeader("Player style")
+            SettingsGroupCard {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(Dimens.ScreenHorizontal),
+                    horizontalArrangement = Arrangement.spacedBy(Dimens.Space8),
+                ) {
+                    val coverSelected = settings.playerStyle == "cover"
+                    FilterChip(
+                        selected = coverSelected,
+                        onClick = { vm.updateSettings { it.copy(playerStyle = "cover") } },
+                        label = { Text("Cover") },
+                        shape = AppShapes.Pill,
+                        colors = chipColors,
+                        border = FilterChipDefaults.filterChipBorder(enabled = true, selected = coverSelected, borderColor = MaterialTheme.colorScheme.outlineVariant),
+                    )
+                    val vinylSelected = settings.playerStyle == "vinyl"
+                    FilterChip(
+                        selected = vinylSelected,
+                        onClick = { vm.updateSettings { it.copy(playerStyle = "vinyl") } },
+                        label = { Text("Vinyl record") },
+                        shape = AppShapes.Pill,
+                        colors = chipColors,
+                        border = FilterChipDefaults.filterChipBorder(enabled = true, selected = vinylSelected, borderColor = MaterialTheme.colorScheme.outlineVariant),
+                    )
                 }
-                Spacer(Modifier.height(12.dp))
-                Text("Darken image: ${(dim * 100).toInt()}%", style = MaterialTheme.typography.bodyMedium)
-                Slider(
-                    value = dim, onValueChange = { dim = it },
-                    onValueChangeFinished = { vm.updateSettings { it.copy(dim = dim) } },
-                    valueRange = 0.2f..0.85f
-                )
-                Text(
-                    "This image is only used inside this app. Covers you save into songs are separate.",
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+            }
+
+            Spacer(Modifier.height(Dimens.Space8))
+            SectionHeader("Player background")
+            SettingsGroupCard {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(Dimens.ScreenHorizontal),
+                    horizontalArrangement = Arrangement.spacedBy(Dimens.Space8),
+                ) {
+                    listOf("plain" to "Plain", "blur" to "Blurred cover", "image" to "My image").forEach { (id, label) ->
+                        val selected = settings.playerBg == id
+                        FilterChip(
+                            selected = selected,
+                            onClick = { vm.updateSettings { it.copy(playerBg = id) } },
+                            label = { Text(label) },
+                            shape = AppShapes.Pill,
+                            colors = chipColors,
+                            border = FilterChipDefaults.filterChipBorder(enabled = true, selected = selected, borderColor = MaterialTheme.colorScheme.outlineVariant),
+                        )
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(Dimens.Space8))
+            SectionHeader("App background")
+            SettingsGroupCard {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(Dimens.ScreenHorizontal),
+                    horizontalArrangement = Arrangement.spacedBy(Dimens.Space8),
+                ) {
+                    listOf("none" to "None", "image" to "My image").forEach { (id, label) ->
+                        val selected = settings.appBg == id
+                        FilterChip(
+                            selected = selected,
+                            onClick = { vm.updateSettings { it.copy(appBg = id) } },
+                            label = { Text(label) },
+                            shape = AppShapes.Pill,
+                            colors = chipColors,
+                            border = FilterChipDefaults.filterChipBorder(enabled = true, selected = selected, borderColor = MaterialTheme.colorScheme.outlineVariant),
+                        )
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(Dimens.Space8))
+            SectionHeader("Custom image")
+            SettingsGroupCard {
+                Column(Modifier.padding(Dimens.ScreenHorizontal)) {
+                    PillButton(
+                        onClick = { pickImage() },
+                        text = if (settings.bgVersion == 0) "Choose an image" else "Change image",
+                        outlined = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Spacer(Modifier.height(Dimens.Space12))
+                    Text("Darken image: ${(dim * 100).toInt()}%", style = MaterialTheme.typography.bodyMedium)
+                    Slider(
+                        value = dim,
+                        onValueChange = { dim = it },
+                        onValueChangeFinished = { vm.updateSettings { it.copy(dim = dim) } },
+                        valueRange = Dimens.MinBackdropDim..Dimens.MaxBackdropDim,
+                    )
+                    Text(
+                        text = "This image is only used inside this app. Covers you save into songs are separate.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
         }
     }

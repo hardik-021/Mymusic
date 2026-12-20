@@ -3,19 +3,15 @@ package com.example.mymusic.ui
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
-import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.dynamicDarkColorScheme
-import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 import com.example.mymusic.Settings
@@ -30,42 +26,83 @@ data class Palette(
 )
 
 val Palettes = listOf(
-    Palette("midnight", "Midnight", true, Color(0xFF8AB4F8), Color(0xFF0F1115), Color(0xFF181B22)),
-    Palette("ocean", "Ocean", true, Color(0xFF4DD0E1), Color(0xFF08171D), Color(0xFF0F2530)),
-    Palette("sunset", "Sunset", true, Color(0xFFFF8A65), Color(0xFF1A0F0C), Color(0xFF2A1813)),
-    Palette("forest", "Forest", true, Color(0xFF81C784), Color(0xFF0C150D), Color(0xFF16241A)),
-    Palette("grape", "Grape", true, Color(0xFFBA8CFF), Color(0xFF140F1D), Color(0xFF1E1730)),
-    Palette("rose", "Rose", true, Color(0xFFFF80AB), Color(0xFF1C0D13), Color(0xFF2B141E)),
-    Palette("mono", "Mono", true, Color(0xFFEEEEEE), Color(0xFF000000), Color(0xFF121212)),
-    Palette("paper", "Paper", false, Color(0xFF2E5BFF), Color(0xFFF7F7FA), Color(0xFFFFFFFF)),
+    Palette("system", "Dark", true, AppColors.AccentGreen, AppColors.DarkBackground, AppColors.DarkCard),
+    Palette("light", "Light", false, AppColors.AccentGreen, AppColors.LightBackground, AppColors.LightCard),
+    Palette("midnight", "Midnight", true, AppColors.MidnightPrimary, AppColors.MidnightBackground, AppColors.MidnightSurface),
+    Palette("ocean", "Ocean", true, AppColors.OceanPrimary, AppColors.OceanBackground, AppColors.OceanSurface),
+    Palette("sunset", "Sunset", true, AppColors.SunsetPrimary, AppColors.SunsetBackground, AppColors.SunsetSurface),
+    Palette("forest", "Forest", true, AppColors.ForestPrimary, AppColors.ForestBackground, AppColors.ForestSurface),
+    Palette("grape", "Grape", true, AppColors.GrapePrimary, AppColors.GrapeBackground, AppColors.GrapeSurface),
+    Palette("rose", "Rose", true, AppColors.RosePrimary, AppColors.RoseBackground, AppColors.RoseSurface),
+    Palette("mono", "Mono", true, AppColors.MonoPrimary, AppColors.MonoBackground, AppColors.MonoSurface),
+    Palette("paper", "Paper", false, AppColors.PaperPrimary, AppColors.PaperBackground, AppColors.PaperSurface),
 )
 
-private fun buildScheme(p: Palette, forceDark: Boolean): ColorScheme =
-    if (p.dark || forceDark) {
+private fun buildScheme(p: Palette, forceDark: Boolean): ColorScheme {
+    if (p.id == "system" || p.id == "dark") return DarkColorScheme
+    if (p.id == "light") return if (forceDark) DarkColorScheme else LightColorScheme
+    return if (p.dark || forceDark) {
+        val bg = if (!p.dark && forceDark) AppColors.DarkBackground else p.background
+        val card = if (!p.dark && forceDark) AppColors.DarkCard else p.surface
         darkColorScheme(
             primary = p.primary,
-            onPrimary = Color.Black,
+            onPrimary = AppColors.Scrim,
+            primaryContainer = lerp(card, p.primary, 0.25f),
+            onPrimaryContainer = AppColors.OnOverlay,
             secondary = p.primary,
-            background = p.background,
-            onBackground = Color(0xFFECECEC),
-            surface = p.surface,
-            onSurface = Color(0xFFECECEC),
-            surfaceVariant = lerp(p.surface, Color.White, 0.10f),
-            onSurfaceVariant = Color(0xFFB8B8C0),
+            onSecondary = AppColors.Scrim,
+            secondaryContainer = card,
+            onSecondaryContainer = AppColors.LegacyDarkOnSurface,
+            tertiary = p.primary,
+            onTertiary = AppColors.Scrim,
+            tertiaryContainer = card,
+            onTertiaryContainer = AppColors.LegacyDarkOnSurface,
+            background = bg,
+            onBackground = AppColors.LegacyDarkOnSurface,
+            surface = bg,
+            onSurface = AppColors.LegacyDarkOnSurface,
+            surfaceVariant = card,
+            onSurfaceVariant = AppColors.LegacyDarkOnVariant,
+            surfaceContainerLowest = bg,
+            surfaceContainerLow = bg,
+            surfaceContainer = card,
+            surfaceContainerHigh = lerp(card, AppColors.OnOverlay, 0.08f),
+            surfaceContainerHighest = lerp(card, AppColors.OnOverlay, 0.14f),
+            surfaceTint = Color.Transparent,
+            outline = AppColors.OnOverlay.copy(alpha = 0.20f),
+            outlineVariant = AppColors.OnOverlay.copy(alpha = 0.12f),
         )
     } else {
         lightColorScheme(
             primary = p.primary,
-            onPrimary = Color.White,
+            onPrimary = AppColors.OnOverlay,
+            primaryContainer = lerp(p.surface, p.primary, 0.18f),
+            onPrimaryContainer = AppColors.LegacyLightOnSurface,
             secondary = p.primary,
+            onSecondary = AppColors.OnOverlay,
+            secondaryContainer = p.surface,
+            onSecondaryContainer = AppColors.LegacyLightOnSurface,
+            tertiary = p.primary,
+            onTertiary = AppColors.OnOverlay,
+            tertiaryContainer = p.surface,
+            onTertiaryContainer = AppColors.LegacyLightOnSurface,
             background = p.background,
-            onBackground = Color(0xFF1B1B1F),
-            surface = p.surface,
-            onSurface = Color(0xFF1B1B1F),
-            surfaceVariant = Color(0xFFE6E6EC),
-            onSurfaceVariant = Color(0xFF55555E),
+            onBackground = AppColors.LegacyLightOnSurface,
+            surface = p.background,
+            onSurface = AppColors.LegacyLightOnSurface,
+            surfaceVariant = AppColors.LegacyLightVariant,
+            onSurfaceVariant = AppColors.LegacyLightOnVariant,
+            surfaceContainerLowest = p.surface,
+            surfaceContainerLow = p.surface,
+            surfaceContainer = p.surface,
+            surfaceContainerHigh = lerp(p.surface, AppColors.Scrim, 0.04f),
+            surfaceContainerHighest = AppColors.LegacyLightVariant,
+            surfaceTint = Color.Transparent,
+            outline = AppColors.Scrim.copy(alpha = 0.18f),
+            outlineVariant = AppColors.Scrim.copy(alpha = 0.10f),
         )
     }
+}
 
 private tailrec fun Context.findActivity(): Activity? = when (this) {
     is Activity -> this
@@ -75,9 +112,10 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
 
 @Composable
 fun isDarkPalette(settings: Settings): Boolean {
-    val sysDark = isSystemInDarkTheme()
+    if (settings.appBg == "image") return true
+    if (settings.themeId == "auto") return isSystemInDarkTheme()
     val pal = Palettes.firstOrNull { it.id == settings.themeId }
-    return settings.appBg == "image" || (pal?.dark ?: sysDark)
+    return pal?.dark ?: true
 }
 
 @Composable
@@ -94,17 +132,35 @@ fun SystemBarsEffect(darkBackground: Boolean) {
 }
 
 @Composable
+fun MyMusicTheme(
+    darkTheme: Boolean = true,
+    content: @Composable () -> Unit,
+) {
+    MaterialTheme(
+        colorScheme = if (darkTheme) DarkColorScheme else LightColorScheme,
+        typography = MyMusicTypography,
+        shapes = MyMusicShapes,
+        content = content,
+    )
+}
+
+@Composable
 fun MyMusicTheme(settings: Settings, content: @Composable () -> Unit) {
-    val ctx = LocalContext.current
     val sysDark = isSystemInDarkTheme()
     val forceDark = settings.appBg == "image"
-    val pal = Palettes.firstOrNull { it.id == settings.themeId }
-    val scheme: ColorScheme = when {
-        pal != null -> buildScheme(pal, forceDark)
-        Build.VERSION.SDK_INT >= 31 ->
-            if (sysDark || forceDark) dynamicDarkColorScheme(ctx) else dynamicLightColorScheme(ctx)
-        sysDark || forceDark -> darkColorScheme()
-        else -> lightColorScheme()
+    val scheme: ColorScheme = when (settings.themeId) {
+        "auto" -> if (sysDark || forceDark) DarkColorScheme else LightColorScheme
+        "dark", "system" -> DarkColorScheme
+        "light" -> if (forceDark) DarkColorScheme else LightColorScheme
+        else -> {
+            val pal = Palettes.firstOrNull { it.id == settings.themeId }
+            if (pal != null) buildScheme(pal, forceDark) else DarkColorScheme
+        }
     }
-    MaterialTheme(colorScheme = scheme, content = content)
+    MaterialTheme(
+        colorScheme = scheme,
+        typography = MyMusicTypography,
+        shapes = MyMusicShapes,
+        content = content,
+    )
 }

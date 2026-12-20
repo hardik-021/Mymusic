@@ -1,7 +1,6 @@
 # MyMusic
 
-A personal, ad-free music player (Kotlin, Jetpack Compose, Media3), rebuilt to follow the structure of the
-original "Music Player" app you analysed, plus one extra feature:
+A personal, ad-free Material 3 music player (Kotlin, Jetpack Compose, Media3) featuring a Clean Dark Minimal default theme (`#1C1C1E` surfaces, `#2A2A2D` cards, deep green `#1F7A4D` accent, full Light mode support) plus embedded tag-level cover editing:
 
 **Set cover = saved INSIDE the audio file.** Pick any image for a song (or a whole album). MyMusic writes it
 into the file's own tags (ID3 `APIC` for MP3, `covr` for M4A, picture block for FLAC), so other music apps
@@ -14,15 +13,15 @@ that read embedded artwork show the same picture.
 | For you: recent / most played shelves | Recently added, Most played, Recently played, Favorites |
 | Playlists (add, rename, delete, backup) | create / rename / delete / add / remove, JSON backup & restore |
 | Song "more" menu (play next, queue, playlist, album, artist, info, hide, delete, share, change cover, tag editor) | same menu |
-| Search screen | Search (songs, albums, artists, playlists) |
-| Queue screen (clear, remove) | Queue (play from here, move up/down, remove, clear) |
-| Now playing: cover and record ("oval") styles, lyrics, themes | Cover and Vinyl styles, lyrics (LRC synced / plain / embedded), blurred or custom background |
+| Search screen | Rounded search bar, filter chips (Songs, Albums, Artists, Playlists), recent searches, grouped results |
+| Queue screen (clear, remove) | Queue (current track highlighted, drag handles to reorder, swipe to remove, clear) |
+| Now playing: cover and record ("oval") styles, lyrics, themes | Edge-to-edge player with swipeable art/Vinyl disc, Palette tint, marquee title, synced Lyrics, landscape & compact phone layouts |
 | Lock-screen player & notification controls | Media3 `MediaSession` with embedded cover art, play/pause/skip/seek, Favorite & Repeat/Shuffle controls |
 | Home-screen widget | Home-screen player widget with cover art, song title, artist, and play/pause/next/previous controls |
-| Equalizer v2, sleep timer, playing speed | Equalizer with presets + bass boost + virtualizer, sleep timer, speed 0.5x-2x |
-| Theme chooser / custom theme | 8 colour themes + dynamic colours + your own background image (free, no VIP) |
-| Monthly recap | Listening stats per month: total plays, time listened, active days, top songs, artists & albums |
-| Badges | Listening achievements with progress bars and persistent unlock dates |
+| Equalizer v2, sleep timer, playing speed | Equalizer bottom pill + presets + bass boost + virtualizer, sleep timer, speed 0.5x-2x |
+| Theme chooser / custom theme | Clean Dark & Light minimal themes (`#1F7A4D` accent), additional color palettes + custom background image (free, no VIP) |
+| Monthly recap | Listening stats per month: cards with large numbers, progress rings, top songs, artists & albums |
+| Badges | Listening achievements grid with locked/unlocked states, progress indicators, and persistent unlock dates |
 | Phone-to-phone transfer | Share songs, playlists & favorites over Wi-Fi via QR code (`play-services-code-scanner`) or PIN |
 | Ringtone setter | Set any song as default phone ringtone with `WRITE_SETTINGS` permission flow |
 | Settings: scan, hidden files, excluded folders | min song length, excluded folders, hidden songs, refresh |
@@ -37,7 +36,11 @@ Not included: ads, billing/VIP, analytics.
 2. Open *Actions* -> *Build APK* -> *Run workflow*.
 3. Download the `MyMusic-debug-apk` artifact, unzip, install `app-debug.apk`.
 
-**Option B, Android Studio**: open the folder, let Gradle sync, press Run.
+**Option B, Android Studio / CLI**: open the folder, let Gradle sync, or run:
+```powershell
+.\gradlew.bat assembleDebug lintDebug
+```
+Debug APK output: `app/build/outputs/apk/debug/app-debug.apk`.
 
 Requires Android 11+ (API 30), because editing audio files needs `MediaStore.createWriteRequest`.
 
@@ -50,8 +53,7 @@ Caveats: it really modifies your files (try one song first). Some apps cache art
 rescan that app. MP3, M4A/AAC and FLAC work best; WAV/OGG/Opus may fail (original left untouched).
 
 ## Status
-Written without access to an Android compiler: the code passed a syntax check only. Expect to fix a few
-compile errors on the first build; paste the Gradle error output and they can be fixed quickly.
+Built and verified on the Android 14 (API 34) emulator (`MyMusic_API_34`) with dark/light modes, `fontScale = 1.3`, `360dp` narrow phone, large phone, foldable/tablet adaptive grids, and landscape layouts. Before/after UI comparison screenshots live in `screenshots/before/` and `screenshots/after/`.
 
 ## Origin
 Structure and features were inferred from the original APK's manifest, layout/menu names and asset names

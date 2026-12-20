@@ -3,8 +3,10 @@ package com.example.mymusic.ui
 import android.graphics.Bitmap
 import android.os.Handler
 import android.os.Looper
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,20 +19,19 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.ErrorOutline
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.SwapHoriz
-import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -48,13 +49,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.dp
 import com.example.mymusic.PlayerViewModel
 import com.example.mymusic.TransferEngine
 import com.google.mlkit.vision.barcode.common.Barcode
@@ -65,7 +64,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @Composable
-fun TransferScreen(vm: PlayerViewModel, onBack: () -> Unit) {
+fun TransferScreen(vm: PlayerViewModel, onBack: (() -> Unit)? = null) {
     val ctx = LocalContext.current
     val songs by vm.songs.collectAsState()
     val playlists by vm.playlists.collectAsState()
@@ -196,46 +195,70 @@ fun TransferScreen(vm: PlayerViewModel, onBack: () -> Unit) {
     }
 
     Column(Modifier.fillMaxSize()) {
-        TopBar("Phone-to-phone transfer", onBack)
+        TopBar("Transfer", onBack, largeTitle = onBack == null)
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+                .padding(horizontal = Dimens.ScreenHorizontal, vertical = Dimens.Space6),
+            verticalArrangement = Arrangement.spacedBy(Dimens.Space14),
         ) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            val chipColors = FilterChipDefaults.filterChipColors(
+                selectedContainerColor = MaterialTheme.colorScheme.primary,
+                selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+                selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimary,
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(Dimens.Space8),
+            ) {
                 FilterChip(
                     selected = mode == "send",
                     onClick = { mode = "send" },
-                    label = { Text("Send music") },
-                    leadingIcon = { Icon(Icons.Default.QrCode2, null, Modifier.size(18.dp)) },
+                    label = { Text("Send music", style = MaterialTheme.typography.labelLarge, maxLines = 1) },
+                    leadingIcon = { Icon(Icons.Default.QrCode2, null, Modifier.size(Dimens.SmallIconSize)) },
+                    shape = AppShapes.Pill,
+                    colors = chipColors,
+                    border = FilterChipDefaults.filterChipBorder(
+                        enabled = true,
+                        selected = mode == "send",
+                        borderColor = MaterialTheme.colorScheme.outlineVariant,
+                    ),
                 )
                 FilterChip(
                     selected = mode == "receive",
                     onClick = { mode = "receive" },
-                    label = { Text("Receive music") },
-                    leadingIcon = { Icon(Icons.Default.QrCodeScanner, null, Modifier.size(18.dp)) },
+                    label = { Text("Receive music", style = MaterialTheme.typography.labelLarge, maxLines = 1) },
+                    leadingIcon = { Icon(Icons.Default.QrCodeScanner, null, Modifier.size(Dimens.SmallIconSize)) },
+                    shape = AppShapes.Pill,
+                    colors = chipColors,
+                    border = FilterChipDefaults.filterChipBorder(
+                        enabled = true,
+                        selected = mode == "receive",
+                        borderColor = MaterialTheme.colorScheme.outlineVariant,
+                    ),
                 )
             }
 
             if (mode == "send") {
                 Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.8f),
-                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                    shape = AppShapes.Card,
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                    border = BorderStroke(Dimens.BorderHairline, MaterialTheme.colorScheme.outlineVariant),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Row(
-                        Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                        Modifier.padding(horizontal = Dimens.CardPaddingCompact, vertical = Dimens.Space12),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Column(Modifier.weight(1f)) {
-                            Text("Include audio files", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                            Text("Include audio files", style = MaterialTheme.typography.titleSmall)
                             Text(
-                                if (includeAudio) "${songs.size} songs, ${playlists.size} playlists, favorites"
+                                text = if (includeAudio) "${songs.size} songs, ${playlists.size} playlists, favorites"
                                 else "Playlists & favorites only (match existing files)",
                                 style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
                         Switch(
@@ -250,163 +273,228 @@ fun TransferScreen(vm: PlayerViewModel, onBack: () -> Unit) {
 
                 if (sender != null) {
                     Surface(
-                        shape = RoundedCornerShape(20.dp),
-                        color = MaterialTheme.colorScheme.primaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                        shape = AppShapes.Card,
+                        color = MaterialTheme.colorScheme.surfaceContainer,
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                        border = BorderStroke(Dimens.BorderHairline, MaterialTheme.colorScheme.outlineVariant),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Column(
-                            Modifier.padding(20.dp),
+                            Modifier.padding(Dimens.CardPadding),
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(Dimens.Space12),
                         ) {
                             Text(
-                                "Scan on receiving phone",
+                                text = "Scan on receiving phone",
                                 style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.SemiBold,
                             )
                             qrBitmap?.let { bmp ->
                                 Box(
                                     Modifier
-                                        .size(216.dp)
-                                        .clip(RoundedCornerShape(16.dp))
-                                        .background(Color.White)
-                                        .padding(10.dp),
+                                        .size(Dimens.QrCodeSize)
+                                        .clip(AppShapes.SmallCard)
+                                        .background(AppColors.QrBackground)
+                                        .padding(Dimens.QrInnerPadding),
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     Image(bmp.asImageBitmap(), "Transfer QR code", Modifier.fillMaxSize())
                                 }
-                            } ?: CircularProgressIndicator()
+                            } ?: LoadingState(compact = true)
 
                             Text(
-                                "PIN: $senderPin",
-                                style = MaterialTheme.typography.headlineMedium,
-                                fontWeight = FontWeight.Bold,
+                                text = "PIN: $senderPin",
+                                style = MaterialTheme.typography.displaySmall.copy(fontWeight = FontWeight.Bold),
                             )
                             Text(
-                                "Address: $senderIp:$senderPort",
+                                text = "Address: $senderIp:$senderPort",
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
-                            Text(
-                                sendStatus,
-                                style = MaterialTheme.typography.bodySmall,
-                                textAlign = TextAlign.Center,
-                            )
-                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                OutlinedButton(onClick = { startSender() }) { Text("New PIN") }
-                                OutlinedButton(onClick = { stopSender(); sendStatus = "Sharing stopped" }) { Text("Stop") }
+                            TransferStatusBanner(text = sendStatus)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(Dimens.Space12),
+                            ) {
+                                PillButton(
+                                    onClick = { startSender() },
+                                    text = "New PIN",
+                                    outlined = true,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                PillButton(
+                                    onClick = { stopSender(); sendStatus = "Sharing stopped" },
+                                    text = "Stop",
+                                    outlined = true,
+                                    modifier = Modifier.weight(1f),
+                                )
                             }
                         }
                     }
                 } else {
                     Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f),
+                        shape = AppShapes.Card,
+                        color = MaterialTheme.colorScheme.surfaceContainer,
                         contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        border = BorderStroke(Dimens.BorderHairline, MaterialTheme.colorScheme.outlineVariant),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Column(
-                            Modifier.padding(20.dp),
+                            Modifier.padding(Dimens.CardPadding),
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(Dimens.Space12),
                         ) {
-                            Text(sendStatus, textAlign = TextAlign.Center)
-                            Button(onClick = { startSender() }) { Text("Start sharing") }
+                            Text(sendStatus, textAlign = TextAlign.Center, style = MaterialTheme.typography.bodyMedium)
+                            PillButton(onClick = { startSender() }, text = "Start sharing")
                         }
                     }
                 }
             } else {
                 Surface(
-                    shape = RoundedCornerShape(20.dp),
-                    color = MaterialTheme.colorScheme.primaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    shape = AppShapes.Card,
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                    border = BorderStroke(Dimens.BorderHairline, MaterialTheme.colorScheme.outlineVariant),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column(
-                        Modifier.padding(18.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        Modifier.padding(Dimens.CardPaddingMedium),
+                        verticalArrangement = Arrangement.spacedBy(Dimens.Space12),
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Default.QrCodeScanner, null, modifier = Modifier.size(28.dp))
-                            Spacer(Modifier.width(10.dp))
+                            Box(
+                                modifier = Modifier
+                                    .size(Dimens.BadgeIconBox)
+                                    .clip(AppShapes.Pill)
+                                    .background(MaterialTheme.colorScheme.primaryContainer),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.QrCodeScanner,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(Dimens.BadgeIconSize),
+                                    tint = MaterialTheme.colorScheme.primary,
+                                )
+                            }
+                            Spacer(Modifier.width(Dimens.Space12))
                             Column {
-                                Text("Pair with QR code", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                                Text("Pair with QR code", style = MaterialTheme.typography.titleMedium)
                                 Text(
-                                    "Uses Google code scanner to pair automatically over Wi-Fi",
+                                    text = "Uses Google code scanner to pair automatically over Wi-Fi",
                                     style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
                         }
-                        Button(
+                        PillButton(
                             onClick = { launchCodeScanner() },
-                            enabled = !receiveBusy,
                             modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Icon(Icons.Default.QrCodeScanner, null)
-                            Spacer(Modifier.width(8.dp))
-                            Text("Scan QR code")
-                        }
+                            text = "Scan QR code",
+                            icon = Icons.Default.QrCodeScanner,
+                            enabled = !receiveBusy,
+                        )
                     }
-                }
-
-                Text("Or enter connection details manually", style = MaterialTheme.typography.titleSmall, color = LocalContentColor.current.copy(alpha = 0.85f))
-
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedTextField(
-                        value = hostInput,
-                        onValueChange = { hostInput = it },
-                        label = { Text("Host IP") },
-                        placeholder = { Text("192.168.1.10") },
-                        singleLine = true,
-                        modifier = Modifier.weight(1.5f),
-                    )
-                    OutlinedTextField(
-                        value = portInput,
-                        onValueChange = { portInput = it.filter { ch -> ch.isDigit() } },
-                        label = { Text("Port") },
-                        placeholder = { Text("49152") },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-
-                OutlinedTextField(
-                    value = pinInput,
-                    onValueChange = { pinInput = it.filter { ch -> ch.isDigit() }.take(6) },
-                    label = { Text("6-digit PIN") },
-                    placeholder = { Text("123456") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-
-                Button(
-                    onClick = { startReceive(hostInput, portInput.toIntOrNull() ?: 0, pinInput) },
-                    enabled = !receiveBusy && hostInput.isNotBlank() && portInput.isNotBlank() && pinInput.isNotBlank(),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    if (receiveBusy) {
-                        CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                        Spacer(Modifier.width(8.dp))
-                    } else {
-                        Icon(Icons.Default.SwapHoriz, null)
-                        Spacer(Modifier.width(8.dp))
-                    }
-                    Text(if (receiveBusy) "Transferring…" else "Connect & receive")
                 }
 
                 Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f),
-                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    shape = AppShapes.Card,
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                    border = BorderStroke(Dimens.BorderHairline, MaterialTheme.colorScheme.outlineVariant),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Text(receiveStatus, modifier = Modifier.padding(14.dp), style = MaterialTheme.typography.bodyMedium)
+                    Column(
+                        Modifier.padding(Dimens.CardPaddingMedium),
+                        verticalArrangement = Arrangement.spacedBy(Dimens.Space12),
+                    ) {
+                        Text(
+                            text = "Enter connection details manually",
+                            style = MaterialTheme.typography.titleSmall,
+                        )
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Dimens.Space10)) {
+                            OutlinedTextField(
+                                value = hostInput,
+                                onValueChange = { hostInput = it },
+                                label = { Text("Host IP") },
+                                placeholder = { Text("192.168.1.10") },
+                                singleLine = true,
+                                shape = AppShapes.SmallCard,
+                                modifier = Modifier.weight(1.5f),
+                            )
+                            OutlinedTextField(
+                                value = portInput,
+                                onValueChange = { portInput = it.filter { ch -> ch.isDigit() } },
+                                label = { Text("Port") },
+                                placeholder = { Text("49152") },
+                                singleLine = true,
+                                shape = AppShapes.SmallCard,
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+
+                        OutlinedTextField(
+                            value = pinInput,
+                            onValueChange = { pinInput = it.filter { ch -> ch.isDigit() }.take(6) },
+                            label = { Text("6-digit PIN") },
+                            placeholder = { Text("123456") },
+                            singleLine = true,
+                            shape = AppShapes.SmallCard,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+
+                        PillButton(
+                            onClick = { startReceive(hostInput, portInput.toIntOrNull() ?: 0, pinInput) },
+                            modifier = Modifier.fillMaxWidth(),
+                            text = if (receiveBusy) "Transferring…" else "Connect & receive",
+                            icon = if (receiveBusy) null else Icons.Default.SwapHoriz,
+                            enabled = !receiveBusy && hostInput.isNotBlank() && portInput.isNotBlank() && pinInput.isNotBlank(),
+                        )
+                    }
                 }
+
+                TransferStatusBanner(text = receiveStatus)
             }
-            Spacer(Modifier.height(24.dp))
+            Spacer(Modifier.height(Dimens.ScreenBottomPadding))
+        }
+    }
+}
+
+@Composable
+private fun TransferStatusBanner(text: String) {
+    val isError = text.startsWith("Failed", ignoreCase = true) ||
+        text.startsWith("Enter a valid", ignoreCase = true) ||
+        text.startsWith("Scanner unavailable", ignoreCase = true) ||
+        text.startsWith("Scanned QR isn't", ignoreCase = true)
+    val isSuccess = text.startsWith("Transfer complete", ignoreCase = true)
+    val containerColor = when {
+        isError -> MaterialTheme.colorScheme.errorContainer
+        isSuccess -> MaterialTheme.colorScheme.primaryContainer
+        else -> MaterialTheme.colorScheme.surfaceContainerHigh
+    }
+    val contentColor = when {
+        isError -> MaterialTheme.colorScheme.onErrorContainer
+        isSuccess -> MaterialTheme.colorScheme.onPrimaryContainer
+        else -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    val icon = when {
+        isError -> Icons.Default.ErrorOutline
+        isSuccess -> Icons.Default.CheckCircle
+        else -> Icons.Default.Info
+    }
+    Surface(
+        shape = AppShapes.SmallCard,
+        color = containerColor,
+        contentColor = contentColor,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier.padding(Dimens.SmallCardPadding),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(icon, null, modifier = Modifier.size(Dimens.MediumIconSize))
+            Spacer(Modifier.width(Dimens.Space10))
+            Text(text = text, style = MaterialTheme.typography.bodySmall)
         }
     }
 }

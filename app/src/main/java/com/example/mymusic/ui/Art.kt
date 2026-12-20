@@ -9,10 +9,17 @@ import android.util.LruCache
 import android.util.Size
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -27,10 +34,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
 import com.example.mymusic.Song
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -104,20 +111,121 @@ fun rememberCustomBg(version: Int): State<Bitmap?> {
     return state
 }
 
+/** Rounded album/song artwork with a flat placeholder matching the theme surface. */
 @Composable
-fun SongArt(song: Song?, version: Int, px: Int, modifier: Modifier = Modifier, corner: Dp = 8.dp) {
+fun AlbumArt(
+    song: Song?,
+    version: Int,
+    px: Int,
+    modifier: Modifier = Modifier,
+    corner: Dp = Dimens.CornerLarge,
+    placeholderIconSize: Dp = Dimens.ArtPlaceholderIcon,
+    placeholderIcon: ImageVector = Icons.Default.MusicNote,
+) {
     val bmp by rememberArt(song, version, px)
     Box(
-        modifier.clip(RoundedCornerShape(corner)).background(MaterialTheme.colorScheme.surfaceVariant),
-        contentAlignment = Alignment.Center
+        modifier
+            .clip(RoundedCornerShape(corner))
+            .background(MaterialTheme.colorScheme.surfaceVariant),
+        contentAlignment = Alignment.Center,
     ) {
         val b = bmp
         if (b != null) {
             Image(b.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
         } else {
-            Icon(Icons.Default.MusicNote, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            Icon(
+                imageVector = placeholderIcon,
+                contentDescription = null,
+                modifier = Modifier.size(placeholderIconSize),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
+}
+
+/**
+ * Collage artwork for playlists and collections: renders a 2x2 grid when 4+ tracks are present,
+ * a single cover for 1..3 tracks, or a clean flat placeholder when empty.
+ */
+@Composable
+fun PlaylistCollageArt(
+    songs: List<Song>,
+    version: Int,
+    px: Int,
+    modifier: Modifier = Modifier,
+    corner: Dp = Dimens.CornerSmall,
+    placeholderIcon: ImageVector = Icons.AutoMirrored.Filled.QueueMusic,
+    placeholderIconSize: Dp = Dimens.ArtPlaceholderIcon,
+) {
+    val picks = remember(songs) {
+        (songs.distinctBy { it.albumId } + songs).distinctBy { it.id }.take(4)
+    }
+    when {
+        picks.isEmpty() -> {
+            Box(
+                modifier
+                    .clip(RoundedCornerShape(corner))
+                    .background(MaterialTheme.colorScheme.surfaceVariant),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = placeholderIcon,
+                    contentDescription = null,
+                    modifier = Modifier.size(placeholderIconSize),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        picks.size < 4 -> {
+            AlbumArt(
+                song = picks.first(),
+                version = version,
+                px = px,
+                modifier = modifier,
+                corner = corner,
+                placeholderIconSize = placeholderIconSize,
+                placeholderIcon = placeholderIcon,
+            )
+        }
+        else -> {
+            val cellPx = (px / 2).coerceAtLeast(64)
+            Column(
+                modifier = modifier
+                    .clip(RoundedCornerShape(corner))
+                    .background(MaterialTheme.colorScheme.surfaceVariant),
+                verticalArrangement = Arrangement.spacedBy(Dimens.CollageGap),
+            ) {
+                for (row in 0..1) {
+                    Row(
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(Dimens.CollageGap),
+                    ) {
+                        for (col in 0..1) {
+                            AlbumArt(
+                                song = picks[row * 2 + col],
+                                version = version,
+                                px = cellPx,
+                                modifier = Modifier.weight(1f).fillMaxHeight(),
+                                corner = Dimens.ElevationNone,
+                                placeholderIconSize = placeholderIconSize * 0.65f,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun SongArt(
+    song: Song?,
+    version: Int,
+    px: Int,
+    modifier: Modifier = Modifier,
+    corner: Dp = Dimens.CornerSmall,
+) {
+    AlbumArt(song = song, version = version, px = px, modifier = modifier, corner = corner)
 }
 
 /** Soft blurred version of the cover, used behind the player. */
@@ -126,6 +234,6 @@ fun BlurredArt(song: Song?, version: Int, modifier: Modifier = Modifier) {
     val bmp by rememberArt(song, version, 96)
     val b = bmp
     if (b != null) {
-        Image(b.asImageBitmap(), null, modifier.blur(28.dp), contentScale = ContentScale.Crop)
+        Image(b.asImageBitmap(), null, modifier.blur(Dimens.BlurRadius), contentScale = ContentScale.Crop)
     }
 }

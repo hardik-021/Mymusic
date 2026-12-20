@@ -1,6 +1,8 @@
 package com.example.mymusic.ui
 
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.provider.MediaStore
@@ -8,21 +10,29 @@ import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Album
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Favorite
@@ -34,17 +44,20 @@ import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.RemoveCircleOutline
 import androidx.compose.material.icons.filled.Share
-import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -54,9 +67,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import com.example.mymusic.PlayerViewModel
 import com.example.mymusic.Song
 import com.example.mymusic.TagEdit
@@ -66,13 +83,15 @@ import kotlinx.coroutines.withContext
 
 private class MenuAction(val icon: ImageVector, val label: String, val run: () -> Unit)
 
-/** Renders every dialog that can be opened from any screen. */
+/** Renders every dialog and bottom sheet that can be opened from any screen. */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DialogsHost(vm: PlayerViewModel, dialogs: DialogState, nav: (Screen) -> Unit) {
     val ctx = LocalContext.current
     val playlists by vm.playlists.collectAsState()
     val favs by vm.favorites.collectAsState()
     val songs by vm.songs.collectAsState()
+    val artVersion by vm.artVersion.collectAsState()
 
     // --- image picker for "Set cover" ---
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
@@ -84,18 +103,36 @@ fun DialogsHost(vm: PlayerViewModel, dialogs: DialogState, nav: (Screen) -> Unit
 
     // --- WRITE_SETTINGS permission flow for "Set as ringtone" ---
     var pendingRingtone by remember { mutableStateOf<Song?>(null) }
+    var awaitingRingtone by remember { mutableStateOf<Song?>(null) }
+    var ringtoneDone by remember { mutableStateOf<Song?>(null) }
+    LaunchedEffect(Unit) {
+        vm.status.collect { msg ->
+            val target = awaitingRingtone
+            if (target != null && msg == "Ringtone set to ${target.title}") {
+                awaitingRingtone = null
+                ringtoneDone = target
+            } else if (target != null && msg.startsWith("Couldn't set ringtone")) {
+                awaitingRingtone = null
+            }
+        }
+    }
     val writeSettingsLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         val target = pendingRingtone
         pendingRingtone = null
         if (target != null) {
-            if (Settings.System.canWrite(ctx)) vm.setAsRingtone(target)
-            else vm.notify("Permission not granted — ringtone unchanged")
+            if (Settings.System.canWrite(ctx)) {
+                awaitingRingtone = target
+                vm.setAsRingtone(target)
+            } else {
+                vm.notify("Permission not granted — ringtone unchanged")
+            }
         }
     }
 
-    // --- song menu ---
+    // --- song actions bottom sheet ---
     dialogs.menuSong?.let { song ->
         val close = { dialogs.menuSong = null }
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         val actions = buildList {
             add(MenuAction(Icons.Default.PlayArrow, "Play next") { vm.playNext(song) })
             add(MenuAction(Icons.AutoMirrored.Filled.QueueMusic, "Add to queue") { vm.addToQueue(song) })
@@ -110,8 +147,12 @@ fun DialogsHost(vm: PlayerViewModel, dialogs: DialogState, nav: (Screen) -> Unit
             add(MenuAction(Icons.Default.Image, "Change cover") { dialogs.startCover(song) })
             add(MenuAction(Icons.Default.Edit, "Edit tags") { dialogs.tagEdit = song })
             add(MenuAction(Icons.Default.NotificationsActive, "Set as ringtone") {
-                if (Settings.System.canWrite(ctx)) vm.setAsRingtone(song)
-                else dialogs.ringtonePrompt = song
+                if (Settings.System.canWrite(ctx)) {
+                    awaitingRingtone = song
+                    vm.setAsRingtone(song)
+                } else {
+                    dialogs.ringtonePrompt = song
+                }
             })
             add(MenuAction(Icons.Default.Info, "Song info") { dialogs.info = song })
             add(MenuAction(Icons.Default.Share, "Share") {
@@ -125,42 +166,131 @@ fun DialogsHost(vm: PlayerViewModel, dialogs: DialogState, nav: (Screen) -> Unit
             add(MenuAction(Icons.Default.VisibilityOff, "Hide song") { vm.hide(song) })
             add(MenuAction(Icons.Default.Delete, "Delete from device") { vm.requestDelete(listOf(song)) })
         }
-        AlertDialog(
-            onDismissRequest = { close() },
-            title = { Text(song.title, maxLines = 1) },
-            text = {
-                Column(Modifier.verticalScroll(rememberScrollState())) {
+        ModalBottomSheet(
+            onDismissRequest = close,
+            sheetState = sheetState,
+            shape = AppShapes.BottomSheet,
+            containerColor = MaterialTheme.colorScheme.surfaceContainer,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+        ) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding(),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(
+                            start = Dimens.ScreenHorizontal,
+                            end = Dimens.Space8,
+                            bottom = Dimens.Space12,
+                        ),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    AlbumArt(song, artVersion, 128, Modifier.size(Dimens.MiniPlayerArt), corner = Dimens.CornerSmall)
+                    Spacer(Modifier.width(Dimens.Space12))
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            text = song.title,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            style = MaterialTheme.typography.titleMedium,
+                        )
+                        Text(
+                            text = song.artist,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    TextButton(onClick = close) { Text("Close") }
+                }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                        .padding(vertical = Dimens.Space8),
+                ) {
                     actions.forEach { a ->
-                        Row(
-                            Modifier.fillMaxWidth().clickable { close(); a.run() }.padding(vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(a.icon, null)
-                            Spacer(Modifier.width(16.dp))
-                            Text(a.label)
-                        }
+                        SheetActionRow(icon = a.icon, label = a.label) { close(); a.run() }
                     }
                 }
-            },
-            confirmButton = { TextButton(onClick = { close() }) { Text("Close") } }
-        )
+            }
+        }
     }
 
     dialogs.ringtonePrompt?.let { target ->
         AlertDialog(
             onDismissRequest = { dialogs.ringtonePrompt = null },
-            title = { Text("Allow modifying system settings") },
+            shape = AppShapes.Card,
+            containerColor = MaterialTheme.colorScheme.surfaceContainer,
+            icon = {
+                Box(
+                    modifier = Modifier
+                        .size(Dimens.BadgeIconBox)
+                        .clip(AppShapes.Pill)
+                        .background(MaterialTheme.colorScheme.primaryContainer),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.NotificationsActive,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                    )
+                }
+            },
+            title = {
+                Text(
+                    text = "Allow modifying system settings",
+                    style = MaterialTheme.typography.titleLarge,
+                    textAlign = TextAlign.Center,
+                )
+            },
             text = {
-                Text("To set \"${target.title}\" as your phone ringtone, allow MyMusic to modify system settings on the next screen.")
+                Column(verticalArrangement = Arrangement.spacedBy(Dimens.Space10)) {
+                    Text(
+                        text = "Android requires the \"Modify system settings\" permission so MyMusic can update your phone's default ringtone.",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    Surface(
+                        shape = AppShapes.SmallCard,
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        border = BorderStroke(Dimens.BorderHairline, MaterialTheme.colorScheme.outlineVariant),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(Dimens.Space10),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            AlbumArt(target, artVersion, 96, Modifier.size(Dimens.MiniPlayerArt), corner = Dimens.CornerSmall)
+                            Spacer(Modifier.width(Dimens.Space10))
+                            Column(Modifier.weight(1f)) {
+                                Text(target.title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleSmall)
+                                Text(target.artist, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                    }
+                    Text(
+                        text = "To set \"${target.title}\" as your phone ringtone, tap \"Open settings\" and turn on the toggle on the next screen.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             },
             confirmButton = {
-                TextButton(onClick = {
-                    pendingRingtone = target
-                    dialogs.ringtonePrompt = null
-                    writeSettingsLauncher.launch(
-                        Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.parse("package:${ctx.packageName}"))
-                    )
-                }) { Text("Open settings") }
+                PillButton(
+                    onClick = {
+                        pendingRingtone = target
+                        dialogs.ringtonePrompt = null
+                        writeSettingsLauncher.launch(
+                            Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.parse("package:${ctx.packageName}")),
+                        )
+                    },
+                    text = "Open settings",
+                )
             },
             dismissButton = {
                 TextButton(onClick = { dialogs.ringtonePrompt = null }) { Text("Cancel") }
@@ -168,45 +298,188 @@ fun DialogsHost(vm: PlayerViewModel, dialogs: DialogState, nav: (Screen) -> Unit
         )
     }
 
-    // --- add to playlist ---
-    dialogs.addTo?.let { list ->
+    ringtoneDone?.let { target ->
         AlertDialog(
-            onDismissRequest = { dialogs.addTo = null },
-            title = { Text("Add to playlist") },
+            onDismissRequest = { ringtoneDone = null },
+            shape = AppShapes.Card,
+            containerColor = MaterialTheme.colorScheme.surfaceContainer,
+            icon = {
+                Box(
+                    modifier = Modifier
+                        .size(Dimens.BadgeIconBox)
+                        .clip(AppShapes.Pill)
+                        .background(MaterialTheme.colorScheme.primaryContainer),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.CheckCircle,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                    )
+                }
+            },
+            title = { Text("Ringtone updated", style = MaterialTheme.typography.titleLarge) },
             text = {
-                Column(Modifier.verticalScroll(rememberScrollState())) {
-                    TextButton(onClick = { dialogs.newPlaylistWith = list; dialogs.addTo = null }, modifier = Modifier.fillMaxWidth()) {
-                        Text("＋ New playlist")
+                Text(
+                    text = "\"${target.title}\" is now set as your phone ringtone.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    textAlign = TextAlign.Center,
+                )
+            },
+            confirmButton = {
+                PillButton(onClick = { ringtoneDone = null }, text = "Done")
+            },
+        )
+    }
+
+    // --- add to playlist (rounded bottom sheet) ---
+    dialogs.addTo?.let { list ->
+        val close = { dialogs.addTo = null }
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        val songsById = remember(songs) { songs.associateBy { it.id } }
+        ModalBottomSheet(
+            onDismissRequest = close,
+            sheetState = sheetState,
+            shape = AppShapes.BottomSheet,
+            containerColor = MaterialTheme.colorScheme.surfaceContainer,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+        ) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding(),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = Dimens.ScreenHorizontal, end = Dimens.Space8, bottom = Dimens.Space12),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Add to playlist", style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            text = "${list.size} ${if (list.size == 1) "song" else "songs"} selected",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    TextButton(onClick = close) { Text("Close") }
+                }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                        .padding(vertical = Dimens.Space8),
+                ) {
+                    SheetActionRow(icon = Icons.Default.Add, label = "New playlist", accented = true) {
+                        dialogs.newPlaylistWith = list
+                        close()
                     }
                     playlists.forEach { p ->
-                        TextButton(onClick = { vm.addToPlaylist(p.id, list); dialogs.addTo = null }, modifier = Modifier.fillMaxWidth()) {
-                            Text(p.name, maxLines = 1)
+                        val resolved = p.songIds.mapNotNull { songsById[it] }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { vm.addToPlaylist(p.id, list); close() }
+                                .padding(horizontal = Dimens.ScreenHorizontal, vertical = Dimens.Space10),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            PlaylistCollageArt(
+                                songs = resolved,
+                                version = artVersion,
+                                px = 128,
+                                modifier = Modifier.size(Dimens.MiniPlayerArt),
+                                corner = Dimens.CornerSmall,
+                                placeholderIcon = Icons.AutoMirrored.Filled.QueueMusic,
+                            )
+                            Spacer(Modifier.width(Dimens.Space12))
+                            Column(Modifier.weight(1f)) {
+                                Text(p.name, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge)
+                                Text(
+                                    text = "${resolved.size} ${if (resolved.size == 1) "song" else "songs"}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
                         }
                     }
                 }
-            },
-            confirmButton = {},
-            dismissButton = { TextButton(onClick = { dialogs.addTo = null }) { Text("Cancel") } }
-        )
+            }
+        }
     }
 
     dialogs.newPlaylistWith?.let { initial ->
         PromptDialog("New playlist", "", "Create", { dialogs.newPlaylistWith = null }) { name -> vm.createPlaylist(name, initial) }
     }
 
-    // --- playlist menu / rename ---
+    // --- playlist menu / rename / delete (rounded bottom sheet) ---
     dialogs.playlistMenu?.let { p ->
-        AlertDialog(
-            onDismissRequest = { dialogs.playlistMenu = null },
-            title = { Text(p.name, maxLines = 1) },
-            text = {
-                Column {
-                    TextButton(onClick = { dialogs.renamePlaylist = p; dialogs.playlistMenu = null }, modifier = Modifier.fillMaxWidth()) { Text("Rename") }
-                    TextButton(onClick = { vm.deletePlaylist(p.id); dialogs.playlistMenu = null }, modifier = Modifier.fillMaxWidth()) { Text("Delete playlist") }
+        val close = { dialogs.playlistMenu = null }
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        val resolved = remember(p.songIds, songs) {
+            val byId = songs.associateBy { it.id }
+            p.songIds.mapNotNull { byId[it] }
+        }
+        ModalBottomSheet(
+            onDismissRequest = close,
+            sheetState = sheetState,
+            shape = AppShapes.BottomSheet,
+            containerColor = MaterialTheme.colorScheme.surfaceContainer,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+        ) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding(),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = Dimens.ScreenHorizontal, end = Dimens.Space8, bottom = Dimens.Space12),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    PlaylistCollageArt(
+                        songs = resolved,
+                        version = artVersion,
+                        px = 128,
+                        modifier = Modifier.size(Dimens.MiniPlayerArt),
+                        corner = Dimens.CornerSmall,
+                        placeholderIcon = Icons.AutoMirrored.Filled.QueueMusic,
+                    )
+                    Spacer(Modifier.width(Dimens.Space12))
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            text = p.name,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            style = MaterialTheme.typography.titleMedium,
+                        )
+                        Text(
+                            text = "${resolved.size} ${if (resolved.size == 1) "song" else "songs"}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    TextButton(onClick = close) { Text("Close") }
                 }
-            },
-            confirmButton = { TextButton(onClick = { dialogs.playlistMenu = null }) { Text("Close") } }
-        )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = Dimens.Space8),
+                ) {
+                    SheetActionRow(icon = Icons.Default.Edit, label = "Rename") {
+                        dialogs.renamePlaylist = p
+                        close()
+                    }
+                    SheetActionRow(icon = Icons.Default.Delete, label = "Delete playlist", destructive = true) {
+                        vm.deletePlaylist(p.id)
+                        close()
+                    }
+                }
+            }
+        }
     }
     dialogs.renamePlaylist?.let { p ->
         PromptDialog("Rename playlist", p.name, "Save", { dialogs.renamePlaylist = null }) { name -> vm.renamePlaylist(p.id, name) }
@@ -218,16 +491,30 @@ fun DialogsHost(vm: PlayerViewModel, dialogs: DialogState, nav: (Screen) -> Unit
         LaunchedEffect(song.id) { rows = withContext(Dispatchers.IO) { buildInfo(ctx, song) } }
         AlertDialog(
             onDismissRequest = { dialogs.info = null },
-            title = { Text("Song info") },
+            shape = AppShapes.Card,
+            containerColor = MaterialTheme.colorScheme.surfaceContainer,
+            title = { Text("Song info", style = MaterialTheme.typography.titleLarge) },
             text = {
-                Column(Modifier.verticalScroll(rememberScrollState())) {
-                    rows.forEach { (k, v) ->
-                        Text(k, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-                        Text(v, Modifier.padding(bottom = 8.dp))
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(Dimens.Space8),
+                ) {
+                    Surface(
+                        shape = AppShapes.SmallCard,
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        border = BorderStroke(Dimens.BorderHairline, MaterialTheme.colorScheme.outlineVariant),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(Modifier.padding(Dimens.Space12)) {
+                            rows.forEach { (k, v) ->
+                                Text(k, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                                Text(v, Modifier.padding(bottom = Dimens.Space8), style = MaterialTheme.typography.bodyMedium)
+                            }
+                        }
                     }
                 }
             },
-            confirmButton = { TextButton(onClick = { dialogs.info = null }) { Text("Close") } }
+            confirmButton = { TextButton(onClick = { dialogs.info = null }) { Text("Close") } },
         )
     }
 
@@ -239,9 +526,11 @@ fun DialogsHost(vm: PlayerViewModel, dialogs: DialogState, nav: (Screen) -> Unit
         if (loaded == null) {
             AlertDialog(
                 onDismissRequest = { dialogs.tagEdit = null },
-                title = { Text("Edit tags") },
-                text = { CircularProgressIndicator() },
-                confirmButton = {}
+                shape = AppShapes.Card,
+                containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                title = { Text("Edit tags", style = MaterialTheme.typography.titleLarge) },
+                text = { LoadingState(compact = true, message = "Loading…") },
+                confirmButton = {},
             )
         } else {
             var title by remember { mutableStateOf(loaded.title) }
@@ -253,29 +542,44 @@ fun DialogsHost(vm: PlayerViewModel, dialogs: DialogState, nav: (Screen) -> Unit
             var track by remember { mutableStateOf(loaded.track) }
             AlertDialog(
                 onDismissRequest = { dialogs.tagEdit = null },
-                title = { Text("Edit tags") },
+                shape = AppShapes.Card,
+                containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                title = { Text("Edit tags", style = MaterialTheme.typography.titleLarge) },
                 text = {
-                    Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Dimens.Space8)) {
                         Field("Title", title) { title = it }
                         Field("Artist", artist) { artist = it }
                         Field("Album", album) { album = it }
                         Field("Album artist", albumArtist) { albumArtist = it }
                         Field("Genre", genre) { genre = it }
-                        Field("Year", year) { year = it }
-                        Field("Track number", track) { track = it }
-                        Text(
-                            "Saved into the audio file itself. Other apps will see the changes after they rescan.",
-                            style = MaterialTheme.typography.bodySmall
-                        )
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Dimens.Space8)) {
+                            Box(Modifier.weight(1f)) { Field("Year", year) { year = it } }
+                            Box(Modifier.weight(1f)) { Field("Track number", track) { track = it } }
+                        }
+                        Surface(
+                            shape = AppShapes.SmallCard,
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(
+                                text = "Saved into the audio file itself. Other apps will see the changes after they rescan.",
+                                modifier = Modifier.padding(Dimens.Space10),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                     }
                 },
                 confirmButton = {
-                    TextButton(onClick = {
-                        vm.editTags(song, TagEdit(title, artist, album, albumArtist, genre, year, track.substringBefore('/')))
-                        dialogs.tagEdit = null
-                    }) { Text("Save") }
+                    PillButton(
+                        onClick = {
+                            vm.editTags(song, TagEdit(title, artist, album, albumArtist, genre, year, track.substringBefore('/')))
+                            dialogs.tagEdit = null
+                        },
+                        text = "Save",
+                    )
                 },
-                dismissButton = { TextButton(onClick = { dialogs.tagEdit = null }) { Text("Cancel") } }
+                dismissButton = { TextButton(onClick = { dialogs.tagEdit = null }) { Text("Cancel") } },
             )
         }
     }
@@ -287,44 +591,106 @@ fun DialogsHost(vm: PlayerViewModel, dialogs: DialogState, nav: (Screen) -> Unit
         val albumSongs = remember(coverSong.albumId, songs) { songs.filter { it.albumId == coverSong.albumId } }
         var wholeAlbum by remember { mutableStateOf(false) }
         var square by remember { mutableStateOf(true) }
+        var preview by remember(coverImage) { mutableStateOf<Bitmap?>(null) }
+        LaunchedEffect(coverImage) {
+            preview = withContext(Dispatchers.IO) {
+                runCatching {
+                    ctx.contentResolver.openInputStream(coverImage)?.use {
+                        BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = 4 })
+                    }
+                }.getOrNull()
+            }
+        }
         AlertDialog(
             onDismissRequest = { dialogs.coverFor = null; dialogs.coverImage = null },
-            title = { Text("Save cover into the file") },
+            shape = AppShapes.Card,
+            containerColor = MaterialTheme.colorScheme.surfaceContainer,
+            title = { Text("Save cover into the file", style = MaterialTheme.typography.titleLarge) },
             text = {
-                Column {
-                    Text(
-                        "The image is written into the audio file's own tags, so other music apps will show it too. " +
-                            "This modifies your music files. A backup is kept while writing and restored if anything fails.",
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                    Spacer(Modifier.height(12.dp))
-                    Row(Modifier.fillMaxWidth().clickable { wholeAlbum = false }, verticalAlignment = Alignment.CenterVertically) {
-                        RadioButton(!wholeAlbum, { wholeAlbum = false }); Text("This song only")
-                    }
-                    if (albumSongs.size > 1) {
-                        Row(Modifier.fillMaxWidth().clickable { wholeAlbum = true }, verticalAlignment = Alignment.CenterVertically) {
-                            RadioButton(wholeAlbum, { wholeAlbum = true }); Text("All ${albumSongs.size} songs on this album")
+                Column(verticalArrangement = Arrangement.spacedBy(Dimens.Space10)) {
+                    preview?.let { bmp ->
+                        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                            Image(
+                                bitmap = bmp.asImageBitmap(),
+                                contentDescription = "Selected cover preview",
+                                modifier = Modifier
+                                    .size(Dimens.CoverPreviewSize)
+                                    .clip(AppShapes.Card),
+                                contentScale = if (square) ContentScale.Crop else ContentScale.Fit,
+                            )
                         }
                     }
-                    Row(Modifier.fillMaxWidth().clickable { square = !square }, verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(square, { square = it }); Text("Crop to square")
+                    Surface(
+                        shape = AppShapes.SmallCard,
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        border = BorderStroke(Dimens.BorderHairline, MaterialTheme.colorScheme.outlineVariant),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(Modifier.padding(Dimens.Space6)) {
+                            Row(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .clip(AppShapes.SmallCard)
+                                    .clickable { wholeAlbum = false }
+                                    .padding(end = Dimens.Space8),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                RadioButton(!wholeAlbum, { wholeAlbum = false })
+                                Text("This song only", style = MaterialTheme.typography.bodyMedium)
+                            }
+                            if (albumSongs.size > 1) {
+                                Row(
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .clip(AppShapes.SmallCard)
+                                        .clickable { wholeAlbum = true }
+                                        .padding(end = Dimens.Space8),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    RadioButton(wholeAlbum, { wholeAlbum = true })
+                                    Text("All ${albumSongs.size} songs on this album", style = MaterialTheme.typography.bodyMedium)
+                                }
+                            }
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                            Row(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .clip(AppShapes.SmallCard)
+                                    .clickable { square = !square }
+                                    .padding(horizontal = Dimens.Space12, vertical = Dimens.Space6),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text("Crop to square", modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                                Switch(checked = square, onCheckedChange = { square = it })
+                            }
+                        }
                     }
+                    Text(
+                        text = "The image is written into the audio file's own tags so other music apps show it too.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
             },
             confirmButton = {
-                TextButton(onClick = {
-                    vm.embedArtwork(coverImage, if (wholeAlbum) albumSongs else listOf(coverSong), square)
-                    dialogs.coverFor = null; dialogs.coverImage = null
-                }) { Text("Save") }
+                PillButton(
+                    onClick = {
+                        vm.embedArtwork(coverImage, if (wholeAlbum) albumSongs else listOf(coverSong), square)
+                        dialogs.coverFor = null; dialogs.coverImage = null
+                    },
+                    text = "Save",
+                )
             },
-            dismissButton = { TextButton(onClick = { dialogs.coverFor = null; dialogs.coverImage = null }) { Text("Cancel") } }
+            dismissButton = {
+                TextButton(onClick = { dialogs.coverFor = null; dialogs.coverImage = null }) { Text("Cancel") }
+            },
         )
     }
 }
 
 @Composable
 private fun Field(label: String, value: String, onChange: (String) -> Unit) {
-    OutlinedTextField(value, onChange, label = { Text(label) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+    OutlinedTextField(value, onChange, label = { Text(label) }, singleLine = true, shape = AppShapes.SmallCard, modifier = Modifier.fillMaxWidth())
 }
 
 private fun buildInfo(ctx: android.content.Context, song: Song): List<Pair<String, String>> {
@@ -336,7 +702,7 @@ private fun buildInfo(ctx: android.content.Context, song: Song): List<Pair<Strin
     ctx.contentResolver.query(
         song.uri,
         arrayOf(MediaStore.Audio.Media.SIZE, MediaStore.Audio.Media.MIME_TYPE, MediaStore.Audio.Media.DATA),
-        null, null, null
+        null, null, null,
     )?.use { c ->
         if (c.moveToFirst()) {
             out += "Size" to "%.1f MB".format(c.getLong(0) / 1_048_576.0)
