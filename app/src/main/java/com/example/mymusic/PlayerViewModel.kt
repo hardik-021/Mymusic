@@ -1,0 +1,474 @@
+package com.example.mymusic
+
+import android.app.Application
+import android.content.ComponentName
+import android.content.IntentSender
+import android.net.Uri
+import android.provider.MediaStore
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
+import androidx.media3.session.MediaController
+import androidx.media3.session.SessionToken
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+
+data class PlayerUi(
+    val current: Song? = null,
+    val isPlaying: Boolean = false,
+    val durationMs: Long = 0L,
+    val shuffle: Boolean = false,
+    val repeat: Int = Player.REPEAT_MODE_OFF,
+    val speed: Float = 1f,
+    val queue: List<Song> = emptyList(),
+    val index: Int = 0,
+)
+
+class PlayerViewModel(app: Application) : AndroidViewModel(app) {
+    private val ctx get() = getApplication<Application>()
+    val store = Store.get(app)
+
+    // ---------------- library ----------------
+    private val allSongs = MutableStateFlow<List<Song>>(emptyList())
+    private val genreMap = MutableStateFlow<Map<String, List<Long>>>(emptyMap())
+    private val byIdAll = MutableStateFlow<Map<Long, Song>>(emptyMap())
+
+    val settings: StateFlow<Settings> = store.settings
+    val playlists: StateFlow<List<Playlist>> = store.playlists
+    val favorites: StateFlow<Set<Long>> = store.favorites
+
+    val songs: StateFlow<List<Song>> = combine(allSongs, store.hidden, store.settings) { all, hidden, st ->
+        Library.filterAndSort(all, hidden, st)
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    val hiddenSongs: StateFlow<List<Song>> = combine(allSongs, store.hidden) { all, hidden ->
+        all.filter { it.id in hidden }
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    val folderChoices: StateFlow<List<FolderItem>> = allSongs.map { all ->
+        all.groupBy { it.folder }.map { (p, s) -> FolderItem(p, folderDisplayName(p), s) }
+            .sortedBy { it.name.lowercase() }
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    val albums: StateFlow<List<AlbumItem>> = songs.map { list ->
+        list.groupBy { it.albumId }
+            .map { (id, s) -> AlbumItem(id, s.first().album, s.first().artist, s) }
+            .sortedBy { it.name.lowercase() }
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    val artists: StateFlow<List<ArtistItem>> = songs.map { list ->
+        list.groupBy { it.artist }.map { (n, s) -> ArtistItem(n, s) }.sortedBy { it.name.lowercase() }
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    val folders: StateFlow<List<FolderItem>> = songs.map { list ->
+        list.groupBy { it.folder }.map { (p, s) -> FolderItem(p, folderDisplayName(p), s) }
+            .sortedBy { it.name.lowercase() }
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    val genres: StateFlow<List<GenreItem>> = combine(songs, genreMap) { list, g ->
+        val byId = list.associateBy { it.id }
+        g.mapNotNull { (name, ids) ->
+            val s = ids.mapNotNull { byId[it] }
+            if (s.isEmpty()) null else GenreItem(name, s)
+        }
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    val favSongs: StateFlow<List<Song>> = combine(songs, store.favorites) { s, f -> s.filter { it.id in f } }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val recentAdded: StateFlow<List<Song>> = songs.map { it.sortedByDescending { s -> s.dateAdded }.take(30) }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val mostPlayed: StateFlow<List<Song>> = combine(songs, store.plays) { s, p ->
+        s.filter { (p[it.id] ?: 0L) > 0L }.sortedByDescending { p[it.id] ?: 0L }.take(30)
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val recentPlayed: StateFlow<List<Song>> = combine(songs, store.lastPlayed) { s, l ->
+        s.filter { (l[it.id] ?: 0L) > 0L }.sortedByDescending { l[it.id] ?: 0L }.take(30)
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    val history: StateFlow<List<PlayEvent>> = store.history
+    val monthlyTimeMs: StateFlow<Map<String, Long>> = store.monthlyTimeMs
+    val recapMonths: StateFlow<List<String>> = combine(store.history, store.monthlyTimeMs) { h, t ->
+        availableRecapMonths(h, t)
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, listOf(currentMonthKey()))
+    val currentMonthRecap: StateFlow<MonthlyRecap> = combine(store.history, store.monthlyTimeMs, byIdAll) { h, t, byId ->
+        computeMonthlyRecap(currentMonthKey(), h, t, byId)
+    }.stateIn(
+        viewModelScope,
+        SharingStarted.Eagerly,
+        MonthlyRecap(currentMonthKey(), formatMonthLabel(currentMonthKey()), 0, 0L, 0, 0, emptyList(), emptyList(), emptyList()),
+    )
+
+    val badges: StateFlow<List<BadgeProgress>> = combine(
+        combine(store.history, store.monthlyTimeMs, store.favorites) { h, t, f -> Triple(h, t, f) },
+        combine(store.playlists, byIdAll, store.unlockedBadges) { p, byId, u -> Triple(p, byId, u) },
+    ) { (h, t, f), (p, byId, u) ->
+        computeBadges(h, t, f, p, byId, u)
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    private var badgesSyncedOnce = false
+
+    init {
+        viewModelScope.launch {
+            badges.collect { list ->
+                if (list.isEmpty()) return@collect
+                val newly = store.markBadgesUnlocked(list.filter { it.unlocked }.map { it.id })
+                if (badgesSyncedOnce && newly.isNotEmpty()) {
+                    val firstTitle = list.firstOrNull { it.id == newly.first() }?.title
+                    if (firstTitle != null) _status.tryEmit("Badge unlocked: $firstTitle")
+                }
+                badgesSyncedOnce = true
+            }
+        }
+    }
+
+    fun flushListeningTime() {
+        PlaybackService.active?.flushActiveListeningTime()
+    }
+
+    // ---------------- player ----------------
+    private val _ui = MutableStateFlow(PlayerUi())
+    val ui: StateFlow<PlayerUi> = _ui.asStateFlow()
+    val sleepRemaining = MutableStateFlow<Long?>(null)
+    private var controller: MediaController? = null
+    private var connecting = false
+    private var pendingPlay: Pair<List<Song>, Int>? = null
+    private var sleepJob: Job? = null
+    private var cachedQueue: List<Song> = emptyList()
+
+    // ---------------- messages / dialogs ----------------
+    private val _artVersion = MutableStateFlow(0)
+    val artVersion: StateFlow<Int> = _artVersion.asStateFlow()
+    private val _busy = MutableStateFlow<String?>(null)
+    val busy: StateFlow<String?> = _busy.asStateFlow()
+    private val _status = MutableSharedFlow<String>(extraBufferCapacity = 8)
+    val status: SharedFlow<String> = _status.asSharedFlow()
+    private val _writeRequests = MutableSharedFlow<IntentSender>(extraBufferCapacity = 1)
+    val writeRequests: SharedFlow<IntentSender> = _writeRequests.asSharedFlow()
+    private var pendingAction: (() -> Unit)? = null
+
+    private val listener = object : Player.Listener {
+        override fun onEvents(player: Player, events: Player.Events) =
+            sync(events.contains(Player.EVENT_TIMELINE_CHANGED))
+    }
+
+    fun ensureConnected() {
+        if (controller != null || connecting) return
+        connecting = true
+        val token = SessionToken(ctx, ComponentName(ctx, PlaybackService::class.java))
+        val future = MediaController.Builder(ctx, token).buildAsync()
+        future.addListener({
+            connecting = false
+            try {
+                controller = future.get().also { it.addListener(listener) }
+                sync(true)
+                pendingPlay?.let { (list, idx) ->
+                    pendingPlay = null
+                    play(list, idx)
+                }
+            } catch (e: Exception) {
+                _status.tryEmit("Couldn't start the player service")
+            }
+        }, ContextCompat.getMainExecutor(ctx))
+    }
+
+    private fun sync(rebuildQueue: Boolean = false) {
+        val c = controller ?: return
+        if (rebuildQueue) {
+            cachedQueue = (0 until c.mediaItemCount).mapNotNull { i ->
+                c.getMediaItemAt(i).mediaId.toLongOrNull()?.let { byIdAll.value[it] }
+            }
+        }
+        val id = c.currentMediaItem?.mediaId?.toLongOrNull()
+        _ui.value = PlayerUi(
+            current = id?.let { byIdAll.value[it] },
+            isPlaying = c.isPlaying,
+            durationMs = c.duration.coerceAtLeast(0L),
+            shuffle = c.shuffleModeEnabled,
+            repeat = c.repeatMode,
+            speed = c.playbackParameters.speed,
+            queue = cachedQueue,
+            index = c.currentMediaItemIndex,
+        )
+    }
+
+    fun loadLibrary() {
+        viewModelScope.launch {
+            val minSec = store.settings.value.minDurationSec
+            val (list, genres) = withContext(Dispatchers.IO) {
+                Library.load(ctx, minSec) to runCatching { Library.loadGenres(ctx) }.getOrDefault(emptyMap())
+            }
+            allSongs.value = list
+            byIdAll.value = list.associateBy { it.id }
+            genreMap.value = genres
+            sync(true)
+        }
+    }
+
+    // ---------------- transport ----------------
+    fun play(list: List<Song>, index: Int) {
+        if (list.isEmpty()) return
+        val c = controller ?: run {
+            pendingPlay = list to index
+            ensureConnected()
+            return
+        }
+        val av = _artVersion.value
+        c.setMediaItems(list.map { it.toMediaItem(av) }, index.coerceIn(0, list.lastIndex), 0L)
+        c.prepare()
+        c.play()
+    }
+
+    fun playShuffled(list: List<Song>) {
+        val c = controller ?: return
+        if (list.isEmpty()) return
+        c.shuffleModeEnabled = true
+        play(list, (list.indices).random())
+    }
+
+    fun togglePlay() { controller?.let { if (it.isPlaying) it.pause() else it.play() } }
+    fun next() { controller?.seekToNextMediaItem() }
+    fun prev() { controller?.seekToPrevious() }
+    fun seekTo(ms: Long) { controller?.seekTo(ms) }
+    fun positionMs(): Long = controller?.currentPosition?.coerceAtLeast(0L) ?: 0L
+    fun toggleShuffle() { controller?.let { it.shuffleModeEnabled = !it.shuffleModeEnabled } }
+    fun setSpeed(speed: Float) { controller?.setPlaybackSpeed(speed) }
+    fun cycleRepeat() {
+        val c = controller ?: return
+        c.repeatMode = when (c.repeatMode) {
+            Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
+            Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
+            else -> Player.REPEAT_MODE_OFF
+        }
+    }
+
+    // ---------------- queue ----------------
+    fun playNext(song: Song) {
+        val c = controller ?: return
+        if (c.mediaItemCount == 0) play(listOf(song), 0)
+        else { c.addMediaItem(c.currentMediaItemIndex + 1, song.toMediaItem(_artVersion.value)); _status.tryEmit("Will play next") }
+    }
+
+    fun addToQueue(song: Song) {
+        val c = controller ?: return
+        if (c.mediaItemCount == 0) play(listOf(song), 0)
+        else { c.addMediaItem(song.toMediaItem(_artVersion.value)); _status.tryEmit("Added to queue") }
+    }
+
+    fun playQueueIndex(i: Int) { controller?.let { it.seekTo(i, 0L); it.play() } }
+    fun removeFromQueue(i: Int) { controller?.removeMediaItem(i) }
+    fun moveInQueue(from: Int, to: Int) {
+        val c = controller ?: return
+        if (to in 0 until c.mediaItemCount) c.moveMediaItem(from, to)
+    }
+    fun clearQueue() { controller?.clearMediaItems() }
+
+    // ---------------- sleep timer ----------------
+    fun setSleepTimer(minutes: Int?) {
+        sleepJob?.cancel()
+        sleepRemaining.value = null
+        if (minutes == null) return
+        sleepJob = viewModelScope.launch {
+            var left = minutes * 60_000L
+            while (left > 0) {
+                sleepRemaining.value = left
+                delay(1000)
+                left -= 1000
+            }
+            sleepRemaining.value = null
+            controller?.pause()
+        }
+    }
+
+    // ---------------- favorites / playlists / hidden ----------------
+    fun toggleFavorite(id: Long) = store.toggleFavorite(id)
+    fun hide(song: Song) { store.hide(song.id); _status.tryEmit("Song hidden. Unhide it in Settings.") }
+    fun unhide(song: Song) = store.unhide(song.id)
+    fun createPlaylist(name: String, songs: List<Song>) {
+        if (name.isBlank()) return
+        store.createPlaylist(name, songs.map { it.id })
+        _status.tryEmit("Playlist created")
+    }
+    fun renamePlaylist(id: Long, name: String) { if (name.isNotBlank()) store.renamePlaylist(id, name) }
+    fun deletePlaylist(id: Long) = store.deletePlaylist(id)
+    fun addToPlaylist(playlistId: Long, songs: List<Song>) {
+        store.addToPlaylist(playlistId, songs.map { it.id })
+        _status.tryEmit("Added to playlist")
+    }
+    fun removeFromPlaylist(playlistId: Long, song: Song) = store.removeFromPlaylist(playlistId, song.id)
+
+    // ---------------- settings ----------------
+    fun updateSettings(f: (Settings) -> Settings) = store.updateSettings(f)
+    fun setMinDuration(sec: Int) { store.updateSettings { it.copy(minDurationSec = sec) }; loadLibrary() }
+
+    fun setCustomBackground(image: Uri) {
+        viewModelScope.launch {
+            val ok = withContext(Dispatchers.IO) {
+                runCatching {
+                    val bytes = TagWriter.prepareBackground(ctx, image)
+                    File(ctx.filesDir, "custom_bg.jpg").writeBytes(bytes)
+                }.isSuccess
+            }
+            if (ok) store.updateSettings { it.copy(bgVersion = it.bgVersion + 1) }
+            else _status.tryEmit("Couldn't read that image")
+        }
+    }
+
+    fun notify(msg: String) {
+        _status.tryEmit(msg)
+    }
+
+    fun setAsRingtone(song: Song) {
+        viewModelScope.launch {
+            val res = withContext(Dispatchers.IO) { RingtoneSetter.setAsRingtone(ctx, song) }
+            res.onSuccess {
+                _status.tryEmit("Ringtone set to ${song.title}")
+            }.onFailure { err ->
+                _status.tryEmit("Couldn't set ringtone: ${err.message ?: err.javaClass.simpleName}")
+            }
+        }
+    }
+
+    fun exportBackup(uri: Uri) {
+        viewModelScope.launch {
+            val ok = withContext(Dispatchers.IO) {
+                runCatching {
+                    ctx.contentResolver.openOutputStream(uri, "wt")!!.use { it.write(store.exportJson().toByteArray()) }
+                }.isSuccess
+            }
+            _status.tryEmit(if (ok) "Backup saved" else "Backup failed")
+        }
+    }
+
+    fun importBackup(uri: Uri) {
+        viewModelScope.launch {
+            val ok = withContext(Dispatchers.IO) {
+                runCatching {
+                    val text = ctx.contentResolver.openInputStream(uri)!!.use { it.readBytes().decodeToString() }
+                    store.importJson(text)
+                }.isSuccess
+            }
+            if (ok) loadLibrary()
+            _status.tryEmit(if (ok) "Backup restored" else "That file isn't a valid backup")
+        }
+    }
+
+    // ---------------- editing files (tags, cover art, delete) ----------------
+    /** Shows Android's "allow MyMusic to modify these files?" dialog, then runs [action]. */
+    private fun requestWrite(targets: List<Song>, action: () -> Unit) {
+        pendingAction = action
+        val sender = MediaStore.createWriteRequest(ctx.contentResolver, targets.map { it.uri }).intentSender
+        _writeRequests.tryEmit(sender)
+    }
+
+    fun requestDelete(targets: List<Song>) {
+        pendingAction = {
+            loadLibrary()
+            _status.tryEmit("Deleted")
+        }
+        val sender = MediaStore.createDeleteRequest(ctx.contentResolver, targets.map { it.uri }).intentSender
+        _writeRequests.tryEmit(sender)
+    }
+
+    fun onWriteResult(granted: Boolean) {
+        val a = pendingAction
+        pendingAction = null
+        if (!granted) { _status.tryEmit("Cancelled. Nothing was changed."); return }
+        a?.invoke()
+    }
+
+    fun embedArtwork(image: Uri, targets: List<Song>, square: Boolean) {
+        viewModelScope.launch {
+            _busy.value = "Preparing image…"
+            val jpeg = withContext(Dispatchers.IO) {
+                runCatching { TagWriter.prepareJpeg(ctx, image, square) }.getOrNull()
+            }
+            _busy.value = null
+            if (jpeg == null) { _status.tryEmit("Couldn't read that image"); return@launch }
+            requestWrite(targets) { runEdit(targets, TagEdit(cover = jpeg)) }
+        }
+    }
+
+    fun editTags(song: Song, edit: TagEdit) {
+        requestWrite(listOf(song)) { runEdit(listOf(song), edit) }
+    }
+
+    private fun runEdit(targets: List<Song>, edit: TagEdit) {
+        viewModelScope.launch {
+            val c = controller
+            val curId = c?.currentMediaItem?.mediaId?.toLongOrNull()
+            val resume = if (c != null && curId != null && targets.any { it.id == curId })
+                Triple(c.currentMediaItemIndex, c.currentPosition, c.isPlaying) else null
+            if (resume != null) c?.stop() // don't rewrite a file the player has open
+
+            var ok = 0
+            var failed = 0
+            var firstError: String? = null
+            withContext(Dispatchers.IO) {
+                targets.forEachIndexed { i, song ->
+                    _busy.value = "Saving ${i + 1}/${targets.size}…"
+                    TagWriter.write(ctx, song, edit)
+                        .onSuccess { ok++ }
+                        .onFailure { failed++; if (firstError == null) firstError = it.message ?: it.javaClass.simpleName }
+                }
+            }
+            _busy.value = null
+            _artVersion.value += 1
+            val av = _artVersion.value
+            PlaybackService.artVersion = av
+            if (resume != null && c != null) {
+                val curSong = targets.firstOrNull { it.id == curId }?.let { s ->
+                    s.copy(
+                        title = edit.title?.trim()?.ifBlank { s.displayName.substringBeforeLast('.') } ?: s.title,
+                        artist = edit.artist?.trim()?.ifBlank { "Unknown artist" } ?: s.artist,
+                        album = edit.album?.trim()?.ifBlank { "Unknown album" } ?: s.album,
+                    )
+                }
+                if (curSong != null && resume.first in 0 until c.mediaItemCount) {
+                    store.saveLastTrack(curSong.id, curSong.title, curSong.artist)
+                    c.replaceMediaItem(resume.first, curSong.toMediaItem(av))
+                }
+                c.prepare()
+                c.seekTo(resume.first, resume.second)
+                if (resume.third) c.play()
+            }
+            PlaybackService.notifyLibraryChanged(ctx, av)
+            _status.tryEmit(
+                if (failed == 0) "Saved into $ok file${if (ok == 1) "" else "s"}"
+                else "Saved $ok, failed $failed: $firstError"
+            )
+            delay(1200)
+            loadLibrary()
+            if (c != null) {
+                val targetIds = targets.map { it.id }.toSet()
+                val curIdx = c.currentMediaItemIndex
+                for (i in 0 until c.mediaItemCount) {
+                    if (i == curIdx && resume != null) continue
+                    val id = c.getMediaItemAt(i).mediaId.toLongOrNull() ?: continue
+                    if (id in targetIds) {
+                        byIdAll.value[id]?.let { updated -> c.replaceMediaItem(i, updated.toMediaItem(av)) }
+                    }
+                }
+            }
+        }
+    }
+
+    override fun onCleared() {
+        controller?.release()
+        super.onCleared()
+    }
+}
