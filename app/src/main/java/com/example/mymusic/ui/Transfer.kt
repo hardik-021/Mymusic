@@ -455,7 +455,7 @@ fun TransferScreen(vm: PlayerViewModel, onBack: (() -> Unit)? = null) {
 
                 TransferStatusBanner(text = receiveStatus)
             }
-            Spacer(Modifier.height(Dimens.ScreenBottomPadding))
+            Spacer(Modifier.height(LocalBottomContentPadding.current))
         }
     }
 }

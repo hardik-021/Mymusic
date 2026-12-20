@@ -67,6 +67,16 @@ object Dimens {
     val MiniPlayerHorizontal = Space12
     val MiniPlayerVertical = Space10
     val MiniPlayerProgressHeight = 3.dp
+    val MiniPlayerHeight = 72.dp
+    val SliderTouchHeight = 48.dp
+    val SliderTrackHeight = 4.dp
+    val SliderThumbSize = 18.dp
+    val SliderHaloRestingSize = 34.dp
+    val SliderHaloDraggingSize = 42.dp
+    val SliderTickSize = 3.dp
+    val SliderBubbleOffsetY = (-34).dp
+    const val SliderTrackInactiveAlpha = 0.18f
+    const val SliderHaloAlpha = 0.24f
     val DragHandleWidth = 36.dp
     val DragHandleHeight = 4.dp
     val DragHandleTouchSize = 48.dp

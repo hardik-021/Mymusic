@@ -174,7 +174,7 @@ fun QueueScreen(vm: PlayerViewModel, ui: PlayerUi, artVersion: Int, onBack: () -
                     start = Dimens.ScreenHorizontal,
                     end = Dimens.ScreenHorizontal,
                     top = Dimens.Space4,
-                    bottom = Dimens.ListBottomPadding,
+                    bottom = LocalBottomContentPadding.current,
                 ),
                 verticalArrangement = Arrangement.spacedBy(Dimens.Space8),
             ) {
@@ -546,7 +546,7 @@ fun SearchScreen(
                 } else {
                     LazyColumn(
                         modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(bottom = Dimens.ListBottomPadding),
+                        contentPadding = PaddingValues(bottom = LocalBottomContentPadding.current),
                     ) {
                         item(key = "recent_hdr") {
                             SectionHeader(
@@ -614,7 +614,7 @@ fun SearchScreen(
             else -> {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(bottom = Dimens.ListBottomPadding),
+                    contentPadding = PaddingValues(bottom = LocalBottomContentPadding.current),
                 ) {
                     if (mr.isNotEmpty()) {
                         item(key = "hdr_artists") { SectionHeader("Artists (${mr.size})") }

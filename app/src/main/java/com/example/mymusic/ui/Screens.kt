@@ -28,11 +28,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBarsPadding
@@ -62,6 +64,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.core.content.ContextCompat
@@ -248,100 +251,125 @@ private fun Main(vm: PlayerViewModel, darkTheme: Boolean, openNowPlaying: StateF
     LaunchedEffect(Unit) { vm.writeRequests.collect { writeLauncher.launch(IntentSenderRequest.Builder(it).build()) } }
     LaunchedEffect(Unit) { vm.status.collect { snack.showSnackbar(it) } }
 
+    val density = LocalDensity.current
+    val navBarBottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val estimatedDockHeight = when {
+        showMiniPlayer && showBottomNav ->
+            Dimens.BottomNavHeight + Dimens.MiniPlayerHeight + Dimens.BottomDockGap + Dimens.BottomDockPadding + Dimens.Space4 + navBarBottomInset
+        showBottomNav ->
+            Dimens.BottomNavHeight + Dimens.BottomDockPadding + Dimens.Space4 + navBarBottomInset
+        showMiniPlayer ->
+            Dimens.MiniPlayerHeight + Dimens.BottomDockPadding + Dimens.Space4 + navBarBottomInset
+        else -> navBarBottomInset
+    }
+    var measuredDockHeightPx by remember { mutableIntStateOf(0) }
+    val dockClearance = if (showMiniPlayer || showBottomNav) {
+        val dockDp = if (measuredDockHeightPx > 0) with(density) { measuredDockHeightPx.toDp() } else estimatedDockHeight
+        maxOf(dockDp, estimatedDockHeight) + Dimens.Space16
+    } else {
+        navBarBottomInset + Dimens.Space16
+    }
+
     Box(Modifier.fillMaxSize()) {
-        Scaffold(
-            containerColor = Color.Transparent,
-            contentWindowInsets = WindowInsets(0, 0, 0, 0),
-            snackbarHost = {
-                SnackbarHost(snack) { data ->
-                    Snackbar(
-                        snackbarData = data,
-                        shape = AppShapes.SmallCard,
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        contentColor = MaterialTheme.colorScheme.onSurface,
-                        actionColor = MaterialTheme.colorScheme.primary,
-                    )
-                }
-            },
-            bottomBar = {
-                if (showMiniPlayer || showBottomNav) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .navigationBarsPadding()
-                            .padding(
-                                start = Dimens.ScreenHorizontal,
-                                end = Dimens.ScreenHorizontal,
-                                top = Dimens.Space4,
-                                bottom = Dimens.BottomDockPadding,
-                            ),
-                        verticalArrangement = Arrangement.spacedBy(Dimens.BottomDockGap),
-                    ) {
-                        AnimatedVisibility(
-                            visible = showMiniPlayer,
-                            enter = slideInVertically(tween(220)) { it } + fadeIn(tween(200)),
-                            exit = slideOutVertically(tween(180)) { it } + fadeOut(tween(160)),
-                        ) {
-                            ui.current?.let { MiniPlayer(it, ui, artVersion, vm, onOpen = { showNow = true }) }
-                        }
-                        AnimatedVisibility(
-                            visible = showBottomNav,
-                            enter = slideInVertically(tween(220)) { it } + fadeIn(tween(200)),
-                            exit = slideOutVertically(tween(180)) { it } + fadeOut(tween(160)),
-                        ) {
-                            FloatingBottomNav(current = current, onSelect = selectRoot)
-                        }
-                    }
-                }
-            },
-        ) { pad ->
-            val contentModifier = Modifier
-                .fillMaxSize()
-                .padding(pad)
-                .then(
-                    if (!showMiniPlayer && !showBottomNav) Modifier.navigationBarsPadding().imePadding()
-                    else Modifier,
-                )
-            AnimatedContent(
-                targetState = NavEntry(current, stack.size),
-                modifier = contentModifier,
-                transitionSpec = {
-                    val push = targetState.depth > initialState.depth
-                    val popBack = targetState.depth < initialState.depth
-                    when {
-                        push -> (slideInHorizontally(tween(240)) { it / 4 } + fadeIn(tween(240))) togetherWith
-                            (slideOutHorizontally(tween(220)) { -it / 6 } + fadeOut(tween(180)))
-                        popBack -> (slideInHorizontally(tween(240)) { -it / 4 } + fadeIn(tween(240))) togetherWith
-                            (slideOutHorizontally(tween(220)) { it / 4 } + fadeOut(tween(180)))
-                        else -> {
-                            val dir = if (targetState.screen.tabOrder() >= initialState.screen.tabOrder()) 1 else -1
-                            (slideInHorizontally(tween(220)) { dir * it / 8 } + fadeIn(tween(220))) togetherWith
-                                (slideOutHorizontally(tween(200)) { -dir * it / 8 } + fadeOut(tween(160)))
-                        }
+        CompositionLocalProvider(LocalBottomContentPadding provides dockClearance) {
+            Scaffold(
+                containerColor = Color.Transparent,
+                contentWindowInsets = WindowInsets(0, 0, 0, 0),
+                snackbarHost = {
+                    SnackbarHost(
+                        hostState = snack,
+                        modifier = Modifier.padding(bottom = (dockClearance - Dimens.Space8).coerceAtLeast(Dimens.Space8)),
+                    ) { data ->
+                        Snackbar(
+                            snackbarData = data,
+                            shape = AppShapes.SmallCard,
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            contentColor = MaterialTheme.colorScheme.onSurface,
+                            actionColor = MaterialTheme.colorScheme.primary,
+                        )
                     }
                 },
-                label = "screenTransition",
-            ) { entry ->
-                val backAction: (() -> Unit)? = if (entry.depth > 1) pop else null
-                when (val s = entry.screen) {
-                    Screen.Home -> HomeScreen(vm, artVersion, navigate)
-                    Screen.Library -> LibraryScreen(
-                        vm = vm,
-                        ui = ui,
-                        artVersion = artVersion,
-                        dialogs = dialogs,
-                        initialTab = libraryTab,
-                        onTabChange = { libraryTab = it },
-                        nav = navigate,
+            ) { pad ->
+                val contentModifier = Modifier
+                    .fillMaxSize()
+                    .padding(pad)
+                    .then(
+                        if (!showMiniPlayer && !showBottomNav) Modifier.imePadding()
+                        else Modifier,
                     )
-                    is Screen.Detail -> DetailScreen(vm, ui, artVersion, dialogs, s.kind, s.key, pop)
-                    Screen.Search -> SearchScreen(vm, ui, artVersion, dialogs, navigate, backAction)
-                    Screen.Queue -> QueueScreen(vm, ui, artVersion, pop)
-                    Screen.Settings -> SettingsScreen(vm, navigate, backAction)
-                    Screen.Themes -> ThemesScreen(vm, pop)
-                    Screen.Recap -> RecapScreen(vm, artVersion, navigate, pop)
-                    Screen.Badges -> BadgesScreen(vm, pop)
-                    Screen.Transfer -> TransferScreen(vm, backAction)
+                AnimatedContent(
+                    targetState = NavEntry(current, stack.size),
+                    modifier = contentModifier,
+                    transitionSpec = {
+                        val push = targetState.depth > initialState.depth
+                        val popBack = targetState.depth < initialState.depth
+                        when {
+                            push -> (slideInHorizontally(tween(240)) { it / 4 } + fadeIn(tween(240))) togetherWith
+                                (slideOutHorizontally(tween(220)) { -it / 6 } + fadeOut(tween(180)))
+                            popBack -> (slideInHorizontally(tween(240)) { -it / 4 } + fadeIn(tween(240))) togetherWith
+                                (slideOutHorizontally(tween(220)) { it / 4 } + fadeOut(tween(180)))
+                            else -> {
+                                val dir = if (targetState.screen.tabOrder() >= initialState.screen.tabOrder()) 1 else -1
+                                (slideInHorizontally(tween(220)) { dir * it / 8 } + fadeIn(tween(220))) togetherWith
+                                    (slideOutHorizontally(tween(200)) { -dir * it / 8 } + fadeOut(tween(160)))
+                            }
+                        }
+                    },
+                    label = "screenTransition",
+                ) { entry ->
+                    val backAction: (() -> Unit)? = if (entry.depth > 1) pop else null
+                    when (val s = entry.screen) {
+                        Screen.Home -> HomeScreen(vm, artVersion, navigate)
+                        Screen.Library -> LibraryScreen(
+                            vm = vm,
+                            ui = ui,
+                            artVersion = artVersion,
+                            dialogs = dialogs,
+                            initialTab = libraryTab,
+                            onTabChange = { libraryTab = it },
+                            nav = navigate,
+                        )
+                        is Screen.Detail -> DetailScreen(vm, ui, artVersion, dialogs, s.kind, s.key, pop)
+                        Screen.Search -> SearchScreen(vm, ui, artVersion, dialogs, navigate, backAction)
+                        Screen.Queue -> QueueScreen(vm, ui, artVersion, pop)
+                        Screen.Settings -> SettingsScreen(vm, navigate, backAction)
+                        Screen.Themes -> ThemesScreen(vm, pop)
+                        Screen.Recap -> RecapScreen(vm, artVersion, navigate, pop)
+                        Screen.Badges -> BadgesScreen(vm, pop)
+                        Screen.Transfer -> TransferScreen(vm, backAction)
+                    }
+                }
+            }
+        }
+
+        if (showMiniPlayer || showBottomNav) {
+            Column(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .onSizeChanged { measuredDockHeightPx = it.height }
+                    .navigationBarsPadding()
+                    .padding(
+                        start = Dimens.ScreenHorizontal,
+                        end = Dimens.ScreenHorizontal,
+                        top = Dimens.Space4,
+                        bottom = Dimens.BottomDockPadding,
+                    ),
+                verticalArrangement = Arrangement.spacedBy(Dimens.BottomDockGap),
+            ) {
+                AnimatedVisibility(
+                    visible = showMiniPlayer,
+                    enter = slideInVertically(tween(220)) { it } + fadeIn(tween(200)),
+                    exit = slideOutVertically(tween(180)) { it } + fadeOut(tween(160)),
+                ) {
+                    ui.current?.let { MiniPlayer(it, ui, artVersion, vm, onOpen = { showNow = true }) }
+                }
+                AnimatedVisibility(
+                    visible = showBottomNav,
+                    enter = slideInVertically(tween(220)) { it } + fadeIn(tween(200)),
+                    exit = slideOutVertically(tween(180)) { it } + fadeOut(tween(160)),
+                ) {
+                    FloatingBottomNav(current = current, onSelect = selectRoot)
                 }
             }
         }

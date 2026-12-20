@@ -6,8 +6,16 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.graphics.Color
 
 object AppColors {
-    // Primary brand accent shared by Dark and Light themes
-    val AccentGreen = Color(0xFF1F7A4D)
+    // Turquoise brand accents
+    val DarkTurquoisePrimary = Color(0xFF2EC4B6)
+    val DarkTurquoiseOnPrimary = Color(0xFF00201D)
+    val DarkTurquoiseContainer = Color(0xFF0F5F58)
+    val DarkTurquoiseSoft = Color(0xFF7FE3DA)
+
+    val LightTurquoisePrimary = Color(0xFF0E8F84)
+    val LightTurquoiseOnPrimary = Color(0xFFFFFFFF)
+    val LightTurquoiseContainer = Color(0xFFD5F2EF)
+    val LightOnTurquoiseContainer = Color(0xFF00201D)
 
     // Clean Dark Minimal (Default)
     val DarkBackground = Color(0xFF1C1C1E)
@@ -15,21 +23,18 @@ object AppColors {
     val DarkCard = Color(0xFF2A2A2D)
     val DarkCardElevated = Color(0xFF323236)
     val DarkCardHighest = Color(0xFF3A3A3E)
-    val DarkPrimaryContainer = Color(0xFF164A30)
     val DarkTextPrimary = Color(0xFFFFFFFF)
     val DarkTextSecondary = Color(0x99FFFFFF) // 60% white
     val DarkOutline = Color(0x33FFFFFF)
     val DarkOutlineVariant = Color(0x1FFFFFFF)
     val DarkError = Color(0xFFCF6679)
 
-    // Clean Light Minimal (Same #1F7A4D accent)
+    // Clean Light Minimal (Turquoise accent)
     val LightBackground = Color(0xFFF5F5F7)
     val LightSurface = Color(0xFFF5F5F7)
     val LightCard = Color(0xFFFFFFFF)
     val LightCardMuted = Color(0xFFE8E8ED)
     val LightCardElevated = Color(0xFFEFEFF2)
-    val LightPrimaryContainer = Color(0xFFD8EFE2)
-    val LightOnPrimaryContainer = Color(0xFF0B3520)
     val LightTextPrimary = Color(0xFF1C1C1E)
     val LightTextSecondary = Color(0xAD1C1C1E) // ~68% charcoal (>= 5.2:1 contrast on #F5F5F7 / #FFFFFF)
     val LightOutline = Color(0x331C1C1E)
@@ -39,6 +44,8 @@ object AppColors {
     // Media & Overlay semantic colors
     val Scrim = Color.Black
     val OnOverlay = Color.White
+    val ScrubberPillBackground = Color.White
+    val ScrubberPillContent = Color(0xFF1C1C1E)
     val VinylDisc = Color(0xFF111111)
     val VinylGroove = Color(0x0FFFFFFF)
     val VinylArm = Color(0xFFCCCCCC)
@@ -46,7 +53,7 @@ object AppColors {
     val VinylStylus = Color(0xFFEEEEEE)
     val QrBackground = Color.White
 
-    // Legacy palette accents & surfaces
+    // Optional theme palette accents & surfaces
     val MidnightPrimary = Color(0xFF8AB4F8)
     val MidnightBackground = Color(0xFF0F1115)
     val MidnightSurface = Color(0xFF181B22)
@@ -56,9 +63,9 @@ object AppColors {
     val SunsetPrimary = Color(0xFFFF8A65)
     val SunsetBackground = Color(0xFF1A0F0C)
     val SunsetSurface = Color(0xFF2A1813)
-    val ForestPrimary = Color(0xFF81C784)
-    val ForestBackground = Color(0xFF0C150D)
-    val ForestSurface = Color(0xFF16241A)
+    val LagoonPrimary = Color(0xFF2EC4B6)
+    val LagoonBackground = Color(0xFF081A19)
+    val LagoonSurface = Color(0xFF102A28)
     val GrapePrimary = Color(0xFFBA8CFF)
     val GrapeBackground = Color(0xFF140F1D)
     val GrapeSurface = Color(0xFF1E1730)
@@ -81,16 +88,16 @@ object AppColors {
 }
 
 val DarkColorScheme: ColorScheme = darkColorScheme(
-    primary = AppColors.AccentGreen,
-    onPrimary = Color.White,
-    primaryContainer = AppColors.DarkPrimaryContainer,
-    onPrimaryContainer = Color.White,
-    secondary = AppColors.AccentGreen,
-    onSecondary = Color.White,
+    primary = AppColors.DarkTurquoisePrimary,
+    onPrimary = AppColors.DarkTurquoiseOnPrimary,
+    primaryContainer = AppColors.DarkTurquoiseContainer,
+    onPrimaryContainer = AppColors.DarkTurquoiseSoft,
+    secondary = AppColors.DarkTurquoisePrimary,
+    onSecondary = AppColors.DarkTurquoiseOnPrimary,
     secondaryContainer = AppColors.DarkCard,
     onSecondaryContainer = AppColors.DarkTextPrimary,
-    tertiary = AppColors.AccentGreen,
-    onTertiary = Color.White,
+    tertiary = AppColors.DarkTurquoiseSoft,
+    onTertiary = AppColors.DarkTurquoiseOnPrimary,
     tertiaryContainer = AppColors.DarkCard,
     onTertiaryContainer = AppColors.DarkTextPrimary,
     background = AppColors.DarkBackground,
@@ -112,16 +119,16 @@ val DarkColorScheme: ColorScheme = darkColorScheme(
 )
 
 val LightColorScheme: ColorScheme = lightColorScheme(
-    primary = AppColors.AccentGreen,
-    onPrimary = Color.White,
-    primaryContainer = AppColors.LightPrimaryContainer,
-    onPrimaryContainer = AppColors.LightOnPrimaryContainer,
-    secondary = AppColors.AccentGreen,
-    onSecondary = Color.White,
+    primary = AppColors.LightTurquoisePrimary,
+    onPrimary = AppColors.LightTurquoiseOnPrimary,
+    primaryContainer = AppColors.LightTurquoiseContainer,
+    onPrimaryContainer = AppColors.LightOnTurquoiseContainer,
+    secondary = AppColors.LightTurquoisePrimary,
+    onSecondary = AppColors.LightTurquoiseOnPrimary,
     secondaryContainer = AppColors.LightCard,
     onSecondaryContainer = AppColors.LightTextPrimary,
-    tertiary = AppColors.AccentGreen,
-    onTertiary = Color.White,
+    tertiary = AppColors.LightTurquoisePrimary,
+    onTertiary = AppColors.LightTurquoiseOnPrimary,
     tertiaryContainer = AppColors.LightCard,
     onTertiaryContainer = AppColors.LightTextPrimary,
     background = AppColors.LightBackground,

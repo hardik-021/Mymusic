@@ -67,30 +67,53 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.unit.sp
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.setProgress
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Popup
+import kotlin.math.roundToInt
 import com.example.mymusic.PlayerUi
 import com.example.mymusic.PlayerViewModel
 import com.example.mymusic.Song
 import kotlinx.coroutines.delay
+
+val LocalBottomContentPadding = compositionLocalOf { Dimens.ScreenBottomPadding }
 
 data class NavDestination(
     val screen: Screen,
@@ -679,7 +702,7 @@ fun SongList(
     LazyColumn(
         state = state,
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(bottom = Dimens.ListBottomPadding),
+        contentPadding = PaddingValues(bottom = LocalBottomContentPadding.current),
     ) {
         if (header != null) item(key = "list_header", contentType = "header") { header() }
         if (songs.isEmpty() && emptyContent != null) {
@@ -852,4 +875,361 @@ fun fmtTime(ms: Long): String {
 fun fmtTotal(songs: List<Song>): String {
     val min = songs.sumOf { it.durationMs } / 60_000
     return if (min >= 60) "${min / 60} h ${min % 60} min" else "$min min"
+}
+
+private fun snapSliderValue(raw: Float, valueRange: ClosedFloatingPointRange<Float>, steps: Int): Float {
+    val clamped = raw.coerceIn(valueRange.start, valueRange.endInclusive)
+    if (steps <= 0) return clamped
+    val span = (valueRange.endInclusive - valueRange.start).takeIf { it > 0f } ?: return clamped
+    val intervals = steps + 1
+    val stepIdx = (((clamped - valueRange.start) / span) * intervals).roundToInt().coerceIn(0, intervals)
+    return (valueRange.start + (stepIdx.toFloat() / intervals) * span).coerceIn(valueRange.start, valueRange.endInclusive)
+}
+
+private fun hapticBucket(value: Float, valueRange: ClosedFloatingPointRange<Float>, steps: Int): Int {
+    val span = (valueRange.endInclusive - valueRange.start).takeIf { it > 0f } ?: return 0
+    if (steps > 0) {
+        val intervals = steps + 1
+        return (((value - valueRange.start) / span) * intervals).roundToInt()
+    }
+    return when {
+        span >= 10f -> value.roundToInt()
+        else -> (value * 20f).roundToInt()
+    }
+}
+
+/** Shared minimal slider with a 4dp rounded track, 18dp thumb, halo on drag, optional ticks, and TalkBack/haptics. */
+@Composable
+fun AppSlider(
+    value: Float,
+    onValueChange: (Float) -> Unit,
+    valueRange: ClosedFloatingPointRange<Float> = 0f..1f,
+    modifier: Modifier = Modifier,
+    steps: Int = 0,
+    enabled: Boolean = true,
+    accentColor: Color = MaterialTheme.colorScheme.primary,
+    bubbleTextColor: Color = MaterialTheme.colorScheme.onPrimary,
+    label: String? = null,
+    formatValue: (Float) -> String = { "${it.roundToInt()}" },
+    onValueChangeFinished: (() -> Unit)? = null,
+) {
+    val span = (valueRange.endInclusive - valueRange.start).coerceAtLeast(1e-5f)
+    val clamped = value.coerceIn(valueRange.start, valueRange.endInclusive)
+    val fraction = ((clamped - valueRange.start) / span).coerceIn(0f, 1f)
+
+    var dragging by remember { mutableStateOf(false) }
+    var trackWidthPx by remember { mutableIntStateOf(0) }
+    var bubbleWidthPx by remember { mutableIntStateOf(0) }
+    var bubbleHeightPx by remember { mutableIntStateOf(0) }
+    var lastBucket by remember { mutableIntStateOf(-1) }
+
+    val density = LocalDensity.current
+    val haptic = LocalHapticFeedback.current
+    val latestOnChange by rememberUpdatedState(onValueChange)
+    val latestOnFinished by rememberUpdatedState(onValueChangeFinished)
+    val latestValue by rememberUpdatedState(clamped)
+
+    val thumbRadiusPx = with(density) { (Dimens.SliderThumbSize / 2).toPx() }
+    val gapPx = with(density) { Dimens.Space6.toPx() }
+    val haloSize by animateDpAsState(
+        targetValue = if (dragging) Dimens.SliderHaloDraggingSize else Dimens.SliderHaloRestingSize,
+        animationSpec = tween(durationMillis = 150),
+        label = "sliderHalo",
+    )
+    val activeTint = if (enabled) accentColor else MaterialTheme.colorScheme.onSurface.copy(alpha = Dimens.SliderTrackInactiveAlpha)
+    val inactiveTint = MaterialTheme.colorScheme.onSurface.copy(alpha = Dimens.SliderTrackInactiveAlpha)
+
+    fun mapOffsetToValue(x: Float): Float {
+        val usable = (trackWidthPx.toFloat() - thumbRadiusPx * 2f).coerceAtLeast(1f)
+        val f = ((x - thumbRadiusPx) / usable).coerceIn(0f, 1f)
+        return snapSliderValue(valueRange.start + f * span, valueRange, steps)
+    }
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .heightIn(min = Dimens.SliderTouchHeight)
+            .onSizeChanged { trackWidthPx = it.width }
+            .semantics(mergeDescendants = true) {
+                contentDescription = label ?: "Slider"
+                stateDescription = formatValue(latestValue)
+                progressBarRangeInfo = ProgressBarRangeInfo(latestValue, valueRange, steps)
+                if (enabled) {
+                    setProgress { target ->
+                        val next = snapSliderValue(target, valueRange, steps)
+                        latestOnChange(next)
+                        latestOnFinished?.invoke()
+                        true
+                    }
+                }
+            }
+            .pointerInput(enabled, valueRange, steps) {
+                if (!enabled) return@pointerInput
+                detectTapGestures { offset ->
+                    val next = mapOffsetToValue(offset.x)
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    lastBucket = hapticBucket(next, valueRange, steps)
+                    latestOnChange(next)
+                    latestOnFinished?.invoke()
+                }
+            }
+            .pointerInput(enabled, valueRange, steps) {
+                if (!enabled) return@pointerInput
+                var curX = 0f
+                detectHorizontalDragGestures(
+                    onDragStart = { start ->
+                        dragging = true
+                        curX = start.x
+                        val next = mapOffsetToValue(curX)
+                        lastBucket = hapticBucket(next, valueRange, steps)
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        latestOnChange(next)
+                    },
+                    onDragEnd = {
+                        dragging = false
+                        latestOnFinished?.invoke()
+                    },
+                    onDragCancel = {
+                        dragging = false
+                        latestOnFinished?.invoke()
+                    },
+                    onHorizontalDrag = { change, dragAmount ->
+                        change.consume()
+                        curX += dragAmount
+                        val next = mapOffsetToValue(curX)
+                        val bucket = hapticBucket(next, valueRange, steps)
+                        if (bucket != lastBucket) {
+                            lastBucket = bucket
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        }
+                        latestOnChange(next)
+                    },
+                )
+            },
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        val usablePx = (trackWidthPx.toFloat() - thumbRadiusPx * 2f).coerceAtLeast(1f)
+        val thumbCenterPx = thumbRadiusPx + usablePx * fraction
+
+        // Track
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = Dimens.SliderThumbSize / 2)
+                .height(Dimens.SliderTrackHeight)
+                .clip(AppShapes.Pill)
+                .background(inactiveTint),
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxHeight()
+                    .fillMaxWidth(fraction)
+                    .background(activeTint),
+            )
+            if (steps in 1..40) {
+                val intervals = steps + 1
+                for (s in 1 until intervals) {
+                    val stepFraction = s.toFloat() / intervals.toFloat()
+                    val stepX = (usablePx * stepFraction - with(density) { (Dimens.SliderTickSize / 2).toPx() }).roundToInt()
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.CenterStart)
+                            .offset { IntOffset(stepX, 0) }
+                            .size(Dimens.SliderTickSize)
+                            .clip(AppShapes.Pill)
+                            .background(
+                                if (stepFraction <= fraction) bubbleTextColor.copy(alpha = 0.7f)
+                                else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.35f),
+                            ),
+                    )
+                }
+            }
+        }
+
+        // Translucent halo + 18dp thumb
+        val haloHalfPx = with(density) { (haloSize / 2).toPx() }
+        Box(
+            modifier = Modifier
+                .offset { IntOffset((thumbCenterPx - haloHalfPx).roundToInt(), 0) }
+                .size(haloSize),
+            contentAlignment = Alignment.Center,
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clip(AppShapes.Pill)
+                    .background(activeTint.copy(alpha = Dimens.SliderHaloAlpha)),
+            )
+            Box(
+                modifier = Modifier
+                    .size(Dimens.SliderThumbSize)
+                    .clip(AppShapes.Pill)
+                    .background(activeTint),
+            )
+        }
+
+        if (dragging && enabled) {
+            val bubbleX = (thumbCenterPx - bubbleWidthPx / 2f).roundToInt()
+                .coerceIn(0, (trackWidthPx - bubbleWidthPx).coerceAtLeast(0))
+            val bubbleY = -(bubbleHeightPx + gapPx.roundToInt())
+            Popup(
+                alignment = Alignment.TopStart,
+                offset = IntOffset(bubbleX, bubbleY),
+            ) {
+                Surface(
+                    modifier = Modifier.onSizeChanged {
+                        bubbleWidthPx = it.width
+                        bubbleHeightPx = it.height
+                    },
+                    shape = AppShapes.Pill,
+                    color = accentColor,
+                    contentColor = bubbleTextColor,
+                    shadowElevation = Dimens.ElevationLow,
+                ) {
+                    Text(
+                        text = formatValue(clamped),
+                        modifier = Modifier.padding(horizontal = Dimens.Space10, vertical = Dimens.Space4),
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                        maxLines = 1,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** Player scrubber: thin 4dp rounded track with a floating white pill thumb showing elapsed/total time. */
+@Composable
+fun TimeScrubber(
+    value: Float,
+    durationFloat: Float,
+    elapsedLabel: String,
+    totalLabel: String,
+    dragging: Boolean,
+    accentColor: Color,
+    trackColor: Color,
+    onValueChange: (Float) -> Unit,
+    onValueChangeFinished: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val safeDur = durationFloat.coerceAtLeast(1f)
+    val clamped = value.coerceIn(0f, safeDur)
+    val fraction = (clamped / safeDur).coerceIn(0f, 1f)
+
+    var widthPx by remember { mutableIntStateOf(0) }
+    var pillWidthPx by remember { mutableIntStateOf(0) }
+    var lastSecond by remember { mutableIntStateOf(-1) }
+
+    val haptic = LocalHapticFeedback.current
+    val latestOnChange by rememberUpdatedState(onValueChange)
+    val latestOnFinished by rememberUpdatedState(onValueChangeFinished)
+    val latestValue by rememberUpdatedState(clamped)
+    val pillScale by animateFloatAsState(
+        targetValue = if (dragging) 1.06f else 1f,
+        animationSpec = tween(durationMillis = 120),
+        label = "scrubberPillScale",
+    )
+
+    fun mapOffset(x: Float): Float {
+        val halfPill = pillWidthPx / 2f
+        val usable = (widthPx.toFloat() - pillWidthPx.toFloat()).coerceAtLeast(1f)
+        val f = ((x - halfPill) / usable).coerceIn(0f, 1f)
+        return (f * safeDur).coerceIn(0f, safeDur)
+    }
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .heightIn(min = Dimens.SliderTouchHeight)
+            .onSizeChanged { widthPx = it.width }
+            .semantics(mergeDescendants = true) {
+                contentDescription = "Seek position"
+                stateDescription = "$elapsedLabel of $totalLabel"
+                progressBarRangeInfo = ProgressBarRangeInfo(latestValue, 0f..safeDur)
+                setProgress { target ->
+                    latestOnChange(target.coerceIn(0f, safeDur))
+                    latestOnFinished()
+                    true
+                }
+            }
+            .pointerInput(safeDur) {
+                detectTapGestures { offset ->
+                    val next = mapOffset(offset.x)
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    latestOnChange(next)
+                    latestOnFinished()
+                }
+            }
+            .pointerInput(safeDur) {
+                var curX = 0f
+                detectHorizontalDragGestures(
+                    onDragStart = { start ->
+                        curX = start.x
+                        val next = mapOffset(curX)
+                        lastSecond = (next / 1000f).toInt()
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        latestOnChange(next)
+                    },
+                    onDragEnd = { latestOnFinished() },
+                    onDragCancel = { latestOnFinished() },
+                    onHorizontalDrag = { change, dragAmount ->
+                        change.consume()
+                        curX += dragAmount
+                        val next = mapOffset(curX)
+                        val sec = (next / 1000f).toInt()
+                        if (sec != lastSecond) {
+                            lastSecond = sec
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        }
+                        latestOnChange(next)
+                    },
+                )
+            },
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        val usablePx = (widthPx - pillWidthPx).coerceAtLeast(0)
+        val pillX = (usablePx * fraction).roundToInt().coerceIn(0, usablePx)
+        val fillFraction = if (widthPx > 0) ((pillX + pillWidthPx / 2f) / widthPx.toFloat()).coerceIn(0f, 1f) else fraction
+
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(Dimens.SliderTrackHeight)
+                .clip(AppShapes.Pill)
+                .background(trackColor.copy(alpha = Dimens.SliderTrackInactiveAlpha)),
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxHeight()
+                    .fillMaxWidth(fillFraction)
+                    .background(accentColor),
+            )
+        }
+
+        Surface(
+            modifier = Modifier
+                .offset { IntOffset(pillX, 0) }
+                .onSizeChanged { pillWidthPx = it.width }
+                .graphicsLayer {
+                    scaleX = pillScale
+                    scaleY = pillScale
+                },
+            shape = AppShapes.Pill,
+            color = AppColors.ScrubberPillBackground,
+            contentColor = AppColors.ScrubberPillContent,
+            border = BorderStroke(Dimens.BorderHairline, MaterialTheme.colorScheme.outlineVariant),
+            shadowElevation = Dimens.ElevationLow,
+        ) {
+            Text(
+                text = "$elapsedLabel/$totalLabel",
+                modifier = Modifier.padding(horizontal = Dimens.Space8, vertical = 3.dp),
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFeatureSettings = "tnum",
+                ),
+                maxLines = 1,
+            )
+        }
+    }
 }

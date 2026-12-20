@@ -83,7 +83,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -409,7 +408,7 @@ fun NowPlaying(
                                     value = if (dragging) drag else pos.coerceAtMost(dur).toFloat(),
                                     durationFloat = dur.toFloat(),
                                     elapsedLabel = fmtTime(shownPos),
-                                    remainingLabel = "-${fmtTime(remainingMs)}",
+                                    totalLabel = fmtTime(ui.durationMs.coerceAtLeast(0L)),
                                     dragging = dragging,
                                     accent = accent,
                                     secondaryContent = secondaryContent,
@@ -501,7 +500,7 @@ fun NowPlaying(
                                     value = if (dragging) drag else pos.coerceAtMost(dur).toFloat(),
                                     durationFloat = dur.toFloat(),
                                     elapsedLabel = fmtTime(shownPos),
-                                    remainingLabel = "-${fmtTime(remainingMs)}",
+                                    totalLabel = fmtTime(ui.durationMs.coerceAtLeast(0L)),
                                     dragging = dragging,
                                     accent = accent,
                                     secondaryContent = secondaryContent,
@@ -764,60 +763,30 @@ private fun NowPlayingTrackHeader(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun NowPlayingSeekBar(
     value: Float,
     durationFloat: Float,
     elapsedLabel: String,
-    remainingLabel: String,
+    totalLabel: String,
     dragging: Boolean,
     accent: Color,
     secondaryContent: Color,
     onValueChange: (Float) -> Unit,
     onValueChangeFinished: () -> Unit,
 ) {
-    Column(Modifier.fillMaxWidth()) {
-        Slider(
-            value = value.coerceIn(0f, durationFloat),
-            onValueChange = onValueChange,
-            onValueChangeFinished = onValueChangeFinished,
-            valueRange = 0f..durationFloat,
-            modifier = Modifier.fillMaxWidth(),
-            thumb = {
-                val thumbSize = if (dragging) Dimens.SeekThumbDraggingSize else Dimens.SeekThumbSize
-                Box(Modifier.size(Dimens.MediumIconSize), contentAlignment = Alignment.Center) {
-                    Box(
-                        Modifier
-                            .size(thumbSize)
-                            .clip(AppShapes.Pill)
-                            .background(accent),
-                    )
-                }
-            },
-            track = { sliderState ->
-                val fraction = (sliderState.value / durationFloat).coerceIn(0f, 1f)
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(Dimens.SeekTrackHeight)
-                        .clip(AppShapes.Pill)
-                        .background(secondaryContent.copy(alpha = 0.25f)),
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxHeight()
-                            .fillMaxWidth(fraction)
-                            .background(accent),
-                    )
-                }
-            },
-        )
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(elapsedLabel, style = MaterialTheme.typography.labelSmall, color = secondaryContent)
-            Text(remainingLabel, style = MaterialTheme.typography.labelSmall, color = secondaryContent)
-        }
-    }
+    TimeScrubber(
+        value = value,
+        durationFloat = durationFloat,
+        elapsedLabel = elapsedLabel,
+        totalLabel = totalLabel,
+        dragging = dragging,
+        accentColor = accent,
+        trackColor = secondaryContent,
+        onValueChange = onValueChange,
+        onValueChangeFinished = onValueChangeFinished,
+        modifier = Modifier.fillMaxWidth(),
+    )
 }
 
 @Composable
@@ -1333,7 +1302,7 @@ fun EqualizerDialog(
                                         color = MaterialTheme.colorScheme.primary,
                                     )
                                 }
-                                Slider(
+                                AppSlider(
                                     value = levels[i],
                                     onValueChange = {
                                         levels[i] = it
@@ -1342,6 +1311,8 @@ fun EqualizerDialog(
                                         onStateChanged(enabled, "Custom")
                                     },
                                     valueRange = range.first.toFloat()..range.second.toFloat(),
+                                    label = freq,
+                                    formatValue = { "%+.1f dB".format(it / 100f) },
                                 )
                             }
                         }
@@ -1361,12 +1332,24 @@ fun EqualizerDialog(
                                 Text("Bass boost", style = MaterialTheme.typography.labelMedium)
                                 Text("${(bass / 10f).toInt()}%", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                             }
-                            Slider(value = bass, onValueChange = { bass = it; EqEngine.setBass(it.toInt()) }, valueRange = 0f..1000f)
+                            AppSlider(
+                                value = bass,
+                                onValueChange = { bass = it; EqEngine.setBass(it.toInt()) },
+                                valueRange = 0f..1000f,
+                                label = "Bass boost",
+                                formatValue = { "${(it / 10f).toInt()}%" },
+                            )
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                 Text("Virtualizer", style = MaterialTheme.typography.labelMedium)
                                 Text("${(virt / 10f).toInt()}%", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                             }
-                            Slider(value = virt, onValueChange = { virt = it; EqEngine.setVirtualizer(it.toInt()) }, valueRange = 0f..1000f)
+                            AppSlider(
+                                value = virt,
+                                onValueChange = { virt = it; EqEngine.setVirtualizer(it.toInt()) },
+                                valueRange = 0f..1000f,
+                                label = "Virtualizer",
+                                formatValue = { "${(it / 10f).toInt()}%" },
+                            )
                         }
                     }
                 }
@@ -1483,10 +1466,13 @@ private fun SpeedDialog(current: Float, onSet: (Float) -> Unit, onDismiss: () ->
                     .padding(horizontal = Dimens.ScreenHorizontal, vertical = Dimens.Space16),
                 verticalArrangement = Arrangement.spacedBy(Dimens.Space12),
             ) {
-                Slider(
+                AppSlider(
                     value = v,
                     onValueChange = { v = (Math.round(it * 20f) / 20f); onSet(v) },
                     valueRange = 0.5f..2f,
+                    steps = 29,
+                    label = "Playback speed",
+                    formatValue = { "${"%.2f".format(it)}×" },
                 )
                 Row(
                     Modifier.fillMaxWidth(),

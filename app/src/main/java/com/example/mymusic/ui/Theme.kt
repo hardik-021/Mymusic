@@ -26,12 +26,12 @@ data class Palette(
 )
 
 val Palettes = listOf(
-    Palette("system", "Dark", true, AppColors.AccentGreen, AppColors.DarkBackground, AppColors.DarkCard),
-    Palette("light", "Light", false, AppColors.AccentGreen, AppColors.LightBackground, AppColors.LightCard),
+    Palette("system", "Dark", true, AppColors.DarkTurquoisePrimary, AppColors.DarkBackground, AppColors.DarkCard),
+    Palette("light", "Light", false, AppColors.LightTurquoisePrimary, AppColors.LightBackground, AppColors.LightCard),
     Palette("midnight", "Midnight", true, AppColors.MidnightPrimary, AppColors.MidnightBackground, AppColors.MidnightSurface),
     Palette("ocean", "Ocean", true, AppColors.OceanPrimary, AppColors.OceanBackground, AppColors.OceanSurface),
     Palette("sunset", "Sunset", true, AppColors.SunsetPrimary, AppColors.SunsetBackground, AppColors.SunsetSurface),
-    Palette("forest", "Forest", true, AppColors.ForestPrimary, AppColors.ForestBackground, AppColors.ForestSurface),
+    Palette("forest", "Lagoon", true, AppColors.LagoonPrimary, AppColors.LagoonBackground, AppColors.LagoonSurface),
     Palette("grape", "Grape", true, AppColors.GrapePrimary, AppColors.GrapeBackground, AppColors.GrapeSurface),
     Palette("rose", "Rose", true, AppColors.RosePrimary, AppColors.RoseBackground, AppColors.RoseSurface),
     Palette("mono", "Mono", true, AppColors.MonoPrimary, AppColors.MonoBackground, AppColors.MonoSurface),

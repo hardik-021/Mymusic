@@ -101,7 +101,7 @@ fun RecapScreen(
                 start = Dimens.ScreenHorizontal,
                 end = Dimens.ScreenHorizontal,
                 top = Dimens.Space4,
-                bottom = Dimens.ScreenBottomPadding,
+                bottom = LocalBottomContentPadding.current,
             ),
             verticalArrangement = Arrangement.spacedBy(Dimens.Space12),
         ) {

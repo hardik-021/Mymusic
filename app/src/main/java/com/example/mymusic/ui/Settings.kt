@@ -40,7 +40,6 @@ import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -217,18 +216,20 @@ fun SettingsScreen(vm: PlayerViewModel, nav: (Screen) -> Unit, onBack: (() -> Un
                 ) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         Text("Minimum song length", style = MaterialTheme.typography.bodyLarge)
-                        Text("${minSec.toInt()}s", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                        Text("${minSec.toInt()} s", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                     }
                     Text(
                         text = "Hide audio clips shorter than ${minSec.toInt()} seconds",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    Slider(
+                    AppSlider(
                         value = minSec,
                         onValueChange = { minSec = it },
                         onValueChangeFinished = { vm.setMinDuration(minSec.toInt()) },
                         valueRange = 0f..120f,
+                        label = "Minimum song length",
+                        formatValue = { "${it.toInt()} s" },
                     )
                 }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -318,7 +319,7 @@ fun SettingsScreen(vm: PlayerViewModel, nav: (Screen) -> Unit, onBack: (() -> Un
                     )
                 }
             }
-            Spacer(Modifier.height(Dimens.SettingsBottomPadding))
+            Spacer(Modifier.height(LocalBottomContentPadding.current))
         }
     }
 
@@ -405,7 +406,7 @@ fun ThemesScreen(vm: PlayerViewModel, onBack: () -> Unit) {
         Column(
             Modifier
                 .verticalScroll(rememberScrollState())
-                .padding(bottom = Dimens.SettingsBottomPadding),
+                .padding(bottom = LocalBottomContentPadding.current),
         ) {
             SectionHeader("Colors")
             SettingsGroupCard {
@@ -544,11 +545,13 @@ fun ThemesScreen(vm: PlayerViewModel, onBack: () -> Unit) {
                     )
                     Spacer(Modifier.height(Dimens.Space12))
                     Text("Darken image: ${(dim * 100).toInt()}%", style = MaterialTheme.typography.bodyMedium)
-                    Slider(
+                    AppSlider(
                         value = dim,
                         onValueChange = { dim = it },
                         onValueChangeFinished = { vm.updateSettings { it.copy(dim = dim) } },
                         valueRange = Dimens.MinBackdropDim..Dimens.MaxBackdropDim,
+                        label = "Darken image",
+                        formatValue = { "${(it * 100).toInt()}%" },
                     )
                     Text(
                         text = "This image is only used inside this app. Covers you save into songs are separate.",

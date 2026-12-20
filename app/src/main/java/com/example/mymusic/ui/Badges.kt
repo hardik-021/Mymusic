@@ -100,7 +100,7 @@ fun BadgesScreen(vm: PlayerViewModel, onBack: () -> Unit) {
                 start = Dimens.ScreenHorizontal,
                 end = Dimens.ScreenHorizontal,
                 top = Dimens.Space4,
-                bottom = Dimens.ScreenBottomPadding,
+                bottom = LocalBottomContentPadding.current,
             ),
             horizontalArrangement = Arrangement.spacedBy(Dimens.Space12),
             verticalArrangement = Arrangement.spacedBy(Dimens.Space12),

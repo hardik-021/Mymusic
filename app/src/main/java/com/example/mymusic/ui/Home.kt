@@ -230,7 +230,7 @@ private fun ForYouTab(vm: PlayerViewModel, artVersion: Int, nav: (Screen) -> Uni
     }
     LazyColumn(
         Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(bottom = Dimens.ListBottomPadding),
+        contentPadding = PaddingValues(bottom = LocalBottomContentPadding.current),
     ) {
         item {
             Row(
@@ -551,7 +551,7 @@ private fun PlaylistsTab(vm: PlayerViewModel, artVersion: Int, dialogs: DialogSt
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(top = Dimens.Space4, bottom = Dimens.ListBottomPadding),
+        contentPadding = PaddingValues(top = Dimens.Space4, bottom = LocalBottomContentPadding.current),
         verticalArrangement = Arrangement.spacedBy(Dimens.Space8),
     ) {
         item(key = "new_playlist_btn") {
@@ -771,7 +771,7 @@ private fun AlbumsTab(vm: PlayerViewModel, artVersion: Int, nav: (Screen) -> Uni
             start = Dimens.ScreenHorizontal,
             end = Dimens.ScreenHorizontal,
             top = Dimens.Space4,
-            bottom = Dimens.ListBottomPadding,
+            bottom = LocalBottomContentPadding.current,
         ),
         horizontalArrangement = Arrangement.spacedBy(Dimens.Space12),
         verticalArrangement = Arrangement.spacedBy(Dimens.Space12),
@@ -835,7 +835,7 @@ private fun ArtistsTab(vm: PlayerViewModel, artVersion: Int, nav: (Screen) -> Un
             start = Dimens.ScreenHorizontal,
             end = Dimens.ScreenHorizontal,
             top = Dimens.Space4,
-            bottom = Dimens.ListBottomPadding,
+            bottom = LocalBottomContentPadding.current,
         ),
         horizontalArrangement = Arrangement.spacedBy(Dimens.Space12),
         verticalArrangement = Arrangement.spacedBy(Dimens.Space12),
@@ -898,7 +898,7 @@ private fun FoldersTab(vm: PlayerViewModel, artVersion: Int, nav: (Screen) -> Un
     }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(top = Dimens.Space4, bottom = Dimens.ListBottomPadding),
+        contentPadding = PaddingValues(top = Dimens.Space4, bottom = LocalBottomContentPadding.current),
         verticalArrangement = Arrangement.spacedBy(Dimens.Space8),
     ) {
         item(key = "folders_hdr") { SectionHeader("All folders (${folders.size})") }
@@ -924,7 +924,7 @@ private fun GenresTab(vm: PlayerViewModel, artVersion: Int, nav: (Screen) -> Uni
     }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(top = Dimens.Space4, bottom = Dimens.ListBottomPadding),
+        contentPadding = PaddingValues(top = Dimens.Space4, bottom = LocalBottomContentPadding.current),
         verticalArrangement = Arrangement.spacedBy(Dimens.Space8),
     ) {
         item(key = "genres_hdr") { SectionHeader("All genres (${genres.size})") }
