@@ -16,11 +16,14 @@
     <string name="about_menu_title">About MyMusic</string>
     <string name="about_menu_subtitle">Created by Hardik Nokam • github.com/hardik-021</string>
     <string name="about_version_format">Version %1$s</string>
-    <string name="about_tagline">Personal, ad-free local music player</string>
+    <string name="about_card_description">A free, ad-free music player for the songs on your phone. Cover art and tags you edit are saved inside your audio files.</string>
     <string name="about_github_label">GitHub</string>
     <string name="about_github_handle">github.com/hardik-021</string>
     <string name="about_github_url">https://github.com/hardik-021</string>
     <string name="about_open_github">Open GitHub repository</string>
+    <string name="about_link_copied">Link copied</string>
+    <string name="about_whats_inside">What\'s inside</string>
+    <string name="about_whats_inside_subtitle">Explore all features</string>
     <string name="about_features_heading">Features</string>
 
     <string name="about_group_library">Library &amp; discovery</string>

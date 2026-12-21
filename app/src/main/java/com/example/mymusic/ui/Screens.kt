@@ -424,7 +424,7 @@ private fun Main(
                             Screen.Transfer -> TransferScreen(vm, backAction)
                             Screen.BatteryHelp -> BatteryHelpScreen(pop)
                             Screen.Widgets -> WidgetsScreen(vm, pop)
-                            Screen.About -> AboutScreen(pop)
+                            Screen.About -> AboutScreen(pop, vm::notify)
                         }
                     }
                 }

@@ -14,11 +14,19 @@
 
 ## Download
 
-- **ARM64 phones (recommended, smaller download):** [`release/MyMusic-v1.0-arm64-v8a.apk`](release/MyMusic-v1.0-arm64-v8a.apk)
-- **Universal (all ABIs):** [`release/MyMusic-v1.0-universal.apk`](release/MyMusic-v1.0-universal.apk)
+<p>
+  <a href="https://github.com/hardik-021/Mymusic/releases/latest">
+    <kbd>&nbsp;&nbsp;Download Latest Release&nbsp;&nbsp;</kbd>
+  </a>
+</p>
+
+- **`arm64-v8a`:** for almost every phone from the last several years (smaller)
+- **`universal`:** use only if the arm64 one says it is not compatible
+
+**Verify your download:** `release/SHA256SUMS.txt` (and the release checksums asset) contains the SHA-256 checksums for each APK.
 
 ### Install steps
-1. Download the APK file for your device above.
+1. Open the [latest release](https://github.com/hardik-021/Mymusic/releases/latest) and download the APK for your device.
 2. When Android prompts you, enable **Install unknown apps** for your browser or file manager.
 3. Open the downloaded `.apk` and tap **Install**.
 
@@ -85,7 +93,7 @@ Verified offline capabilities (no ad SDKs, billing libraries, or analytics track
 ```powershell
 .\gradlew.bat assembleDebug
 ```
-Output: `app/build/outputs/apk/debug/app-debug.apk`
+Output: `app/build/outputs/apk/debug/MyMusic-v<versionName>-<abi>-debug.apk`
 
 ### Signed Release APKs
 Place a `keystore.properties` file at the project root pointing to your release keystore (not committed to git), then run:

@@ -22,7 +22,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
@@ -152,9 +154,10 @@ fun ColdStartIntro(
             delay(130L)
             titleOffsetDp.animateTo(0f, tween(360, easing = FastOutSlowInEasing))
         }
+        // Bottom credit fades in over 300ms starting at 200ms
         launch {
-            delay(130L)
-            creditAlpha.animateTo(1f, tween(400))
+            delay(200L)
+            creditAlpha.animateTo(1f, tween(300))
         }
 
         // (e) Hold ~1.05s + 250ms crossfade out = ~1.3s total
@@ -246,9 +249,9 @@ fun ColdStartIntro(
 
             Spacer(Modifier.height(14.dp))
 
-            // (d) "MyMusic" fades in and slides up 12dp, with creator credit right underneath
+            // (d) "MyMusic" fades in and slides up 12dp
             Text(
-                text = "MyMusic",
+                text = stringResource(R.string.app_name),
                 style = MaterialTheme.typography.headlineMedium.copy(
                     fontSize = 28.sp,
                     fontWeight = FontWeight.Bold,
@@ -259,18 +262,18 @@ fun ColdStartIntro(
                     .offset { IntOffset(0, titleOffsetDp.value.dp.roundToPx()) }
                     .alpha(titleAlpha.value),
             )
-
-            Spacer(Modifier.height(10.dp))
-
-            Text(
-                text = stringResource(R.string.created_by_credit),
-                fontSize = 13.sp,
-                letterSpacing = 0.5.sp,
-                color = Color.White.copy(alpha = 0.75f),
-                modifier = Modifier
-                    .offset { IntOffset(0, titleOffsetDp.value.dp.roundToPx()) }
-                    .alpha(creditAlpha.value),
-            )
         }
+
+        Text(
+            text = stringResource(R.string.created_by_credit),
+            fontSize = 13.sp,
+            letterSpacing = 0.5.sp,
+            color = Color.White.copy(alpha = 0.70f),
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(bottom = 32.dp)
+                .alpha(creditAlpha.value),
+        )
     }
 }

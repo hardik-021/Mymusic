@@ -20,7 +20,7 @@ android {
         minSdk = 30            // MediaStore.createWriteRequest (needed to edit tags) is API 30+
         targetSdk = 35
         versionCode = 1
-        versionName = "1.0"
+        versionName = "1.0.0"
         resourceConfigurations += setOf("en")
     }
 
@@ -74,6 +74,17 @@ android {
             "DebugProbesKt.bin",
             "kotlin-tooling-metadata.json",
         )
+    }
+
+    applicationVariants.all {
+        val variant = this
+        val ver = variant.versionName
+        val suffix = if (variant.buildType.name == "debug") "-debug" else ""
+        variant.outputs.all {
+            val out = this as com.android.build.gradle.internal.api.BaseVariantOutputImpl
+            val abi = out.getFilter(com.android.build.OutputFile.ABI) ?: "universal"
+            out.outputFileName = "MyMusic-v$ver-$abi$suffix.apk"
+        }
     }
 }
 

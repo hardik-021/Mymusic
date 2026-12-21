@@ -14,3 +14,4 @@ build/
 keystore.properties
 !release/
 !release/*.apk
+!release/SHA256SUMS.txt

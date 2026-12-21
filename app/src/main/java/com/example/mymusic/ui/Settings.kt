@@ -4,11 +4,13 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -29,6 +31,7 @@ import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.FolderOff
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Restore
@@ -55,7 +58,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import com.example.mymusic.PlayerStyle
 import com.example.mymusic.PlayerViewModel
 import com.example.mymusic.R
@@ -300,9 +309,90 @@ fun SettingsScreen(vm: PlayerViewModel, nav: (Screen) -> Unit, onBack: (() -> Un
             Spacer(Modifier.height(Dimens.Space8))
             SectionHeader(stringResource(R.string.about_title))
             SettingsGroupCard {
+                val ctx = LocalContext.current
+                val clipboard = LocalClipboardManager.current
+                val versionName = remember(ctx) { readAppVersionName(ctx) }
+                val githubUrl = stringResource(R.string.about_github_url)
+                val copiedMsg = stringResource(R.string.about_link_copied)
+
+                // 1. App row: 40dp logo, bold "MyMusic", and build versionName
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = Dimens.ScreenHorizontal, vertical = Dimens.SettingRowVertical),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(AppShapes.Pill)
+                            .background(AppColors.LogoCircleBackground),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Image(
+                            painter = painterResource(R.drawable.ic_brand_logo),
+                            contentDescription = stringResource(R.string.app_name),
+                            modifier = Modifier.size(28.dp),
+                            contentScale = ContentScale.Fit,
+                        )
+                    }
+                    Spacer(Modifier.width(Dimens.Space14))
+                    Column {
+                        Text(
+                            text = stringResource(R.string.app_name),
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                        )
+                        Text(
+                            text = stringResource(R.string.about_version_format, versionName),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+                // 2. Short verified description
+                Text(
+                    text = stringResource(R.string.about_card_description),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = Dimens.ScreenHorizontal, vertical = Dimens.SettingRowVertical),
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+                // 3. "Created by Hardik Nokam" (bold, with person icon)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = Dimens.ScreenHorizontal, vertical = Dimens.SettingRowVertical),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Person,
+                        contentDescription = null,
+                        modifier = Modifier.size(Dimens.MediumIconSize),
+                        tint = MaterialTheme.colorScheme.primary,
+                    )
+                    Spacer(Modifier.width(Dimens.Space14))
+                    Text(
+                        text = stringResource(R.string.created_by_credit),
+                        style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold),
+                    )
+                }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+                // 4. Tappable GitHub row with link icon and clipboard fallback
+                GitHubLinkRow {
+                    openUrlOrCopy(ctx, clipboard, githubUrl, copiedMsg, vm::notify)
+                }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+                // 5. "What's inside" row opening full-screen About screen
                 SettingRow(
-                    title = stringResource(R.string.about_menu_title),
-                    subtitle = stringResource(R.string.about_menu_subtitle),
+                    title = stringResource(R.string.about_whats_inside),
+                    subtitle = stringResource(R.string.about_whats_inside_subtitle),
                     icon = Icons.Default.Info,
                     showChevron = true,
                 ) { nav(Screen.About) }

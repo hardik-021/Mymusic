@@ -74,11 +74,12 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.res.painterResource
 import com.example.mymusic.MusicWidgetProvider
 import com.example.mymusic.PlayerViewModel
 import com.example.mymusic.R
@@ -277,7 +278,7 @@ fun AppSideDrawerSheet(
                     )
                     DrawerMenuRow(
                         icon = Icons.Default.Info,
-                        label = "About",
+                        label = stringResource(R.string.about_title),
                         onClick = onAbout,
                     )
                 }
