@@ -774,33 +774,27 @@ private fun SongsTab(vm: PlayerViewModel, ui: PlayerUi, artVersion: Int, dialogs
                                     Icon(Icons.Default.Checklist, contentDescription = "Select songs")
                                 }
                             }
-                            BoxWithConstraints(
+                            Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(vertical = Dimens.Space4),
+                                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                                verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                val visualHeight = Dimens.SongsPillHeight * 0.60f // ~33.6dp (40% smaller height)
-                                val pillWidth = (((maxWidth - Dimens.Space12) / 2f) * 0.60f).coerceAtLeast(98.dp)
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(Dimens.Space12, Alignment.CenterHorizontally),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    SongsActionMiniPill(
-                                        text = "Shuffle",
-                                        icon = Icons.Default.Shuffle,
-                                        width = pillWidth,
-                                        height = visualHeight,
-                                        onClick = { vm.playShuffled(displayedSongs) },
-                                    )
-                                    SongsActionMiniPill(
-                                        text = "Play",
-                                        icon = Icons.Default.PlayArrow,
-                                        width = pillWidth,
-                                        height = visualHeight,
-                                        onClick = { vm.play(displayedSongs, 0) },
-                                    )
-                                }
+                                SongsActionMiniPill(
+                                    text = "Shuffle",
+                                    icon = Icons.Default.Shuffle,
+                                    height = 44.dp,
+                                    modifier = Modifier.weight(1f),
+                                    onClick = { vm.playShuffled(displayedSongs) },
+                                )
+                                SongsActionMiniPill(
+                                    text = "Play",
+                                    icon = Icons.Default.PlayArrow,
+                                    height = 44.dp,
+                                    modifier = Modifier.weight(1f),
+                                    onClick = { vm.play(displayedSongs, 0) },
+                                )
                             }
                         }
                     }
@@ -1157,13 +1151,12 @@ private fun PlaylistsTab(vm: PlayerViewModel, artVersion: Int, dialogs: DialogSt
 private fun SongsActionMiniPill(
     text: String,
     icon: ImageVector,
-    width: androidx.compose.ui.unit.Dp,
     height: androidx.compose.ui.unit.Dp,
+    modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
     Box(
-        modifier = Modifier
-            .width(width)
+        modifier = modifier
             .heightIn(min = 48.dp)
             .clip(AppShapes.Pill)
             .clickable(onClick = onClick),
@@ -1171,14 +1164,14 @@ private fun SongsActionMiniPill(
     ) {
         Surface(
             modifier = Modifier
-                .width(width)
+                .fillMaxWidth()
                 .height(height),
             shape = AppShapes.Pill,
             color = AppColors.WhiteButtonSurface,
             contentColor = AppColors.WhiteButtonContent,
         ) {
             Row(
-                Modifier.fillMaxSize().padding(horizontal = Dimens.Space8),
+                Modifier.fillMaxSize().padding(horizontal = Dimens.Space12),
                 horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -1186,13 +1179,16 @@ private fun SongsActionMiniPill(
                     imageVector = icon,
                     contentDescription = null,
                     tint = AppColors.WhiteButtonContent,
-                    modifier = Modifier.size(18.dp),
+                    modifier = Modifier.size(20.dp),
                 )
-                Spacer(Modifier.width(Dimens.Space6))
+                Spacer(Modifier.width(12.dp))
                 Text(
                     text = text,
                     color = AppColors.WhiteButtonContent,
-                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                    style = MaterialTheme.typography.labelLarge.copy(
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    ),
                     maxLines = 1,
                 )
             }

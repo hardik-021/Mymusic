@@ -1,2 +1,2 @@
-917d73a1a7e2963b9a816e48302dec41bbd6177cdfea3c910b365b9d99fb45e4  MyMusic-v1.0.0-arm64-v8a.apk
-3762d73e0361f2256113fb0ce37394d36b224f7664693524e0d99ce80337adc4  MyMusic-v1.0.0-universal.apk
+d61d8b2ed17e8fe6a1fb0331ffc6f9f2e5e700238877fc855fa82d755abadeed  MyMusic-v1.0.1-arm64-v8a.apk
+cc84b35194b71e60cca81a5d9f2e13b088ec504782b2ffecbec87008c96c9a4d  MyMusic-v1.0.1-universal.apk

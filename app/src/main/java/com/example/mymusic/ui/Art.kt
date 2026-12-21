@@ -54,6 +54,8 @@ data class CoverPaletteColors(
     val darkMuted: Color,
     val vibrant: Color,
     val lightVibrant: Color,
+    val main: Color = dominant,
+    val vibrantOrDominant: Color = vibrant,
 )
 
 /** Reads song artwork (app-stored fallback first, then audio-file tags) and custom collection covers. */
@@ -75,11 +77,20 @@ object ArtLoader {
 
     fun saveSongCover(ctx: Context, songId: Long, jpeg: ByteArray) {
         songCoverFile(ctx, songId).writeBytes(jpeg)
+        evictSong(songId)
     }
 
     fun removeSongCover(ctx: Context, songId: Long) {
         val f = songCoverFile(ctx, songId)
         if (f.exists()) f.delete()
+        evictSong(songId)
+    }
+
+    fun evictSong(songId: Long) {
+        val prefix = "$songId:"
+        cache.snapshot().keys.forEach { k ->
+            if (k.startsWith(prefix)) cache.remove(k)
+        }
     }
 
     fun saveCollectionCover(ctx: Context, coverKey: String, jpeg: ByteArray) {
@@ -162,11 +173,21 @@ object ArtLoader {
         val lightVibrantRgb = p.lightVibrantSwatch?.rgb
             ?: p.lightMutedSwatch?.rgb
             ?: vibrantRgb
+        val mainRgb = p.dominantSwatch?.rgb
+            ?: p.vibrantSwatch?.rgb
+            ?: p.mutedSwatch?.rgb
+            ?: p.lightVibrantSwatch?.rgb
+            ?: domRgb
+        val vibrantOrDominantRgb = p.vibrantSwatch?.rgb
+            ?: p.dominantSwatch?.rgb
+            ?: domRgb
         return CoverPaletteColors(
             dominant = Color(domRgb),
             darkMuted = Color(darkMutedRgb),
             vibrant = Color(vibrantRgb),
             lightVibrant = Color(lightVibrantRgb),
+            main = Color(mainRgb),
+            vibrantOrDominant = Color(vibrantOrDominantRgb),
         )
     }
 
@@ -191,7 +212,7 @@ object ArtLoader {
 @Composable
 fun rememberArt(song: Song?, version: Int, px: Int): State<Bitmap?> {
     val ctx = LocalContext.current
-    val state = remember(song?.id, version) { mutableStateOf<Bitmap?>(null) }
+    val state = remember(song?.id) { mutableStateOf<Bitmap?>(null) }
     LaunchedEffect(song?.id, version) {
         state.value = if (song == null) null else withContext(Dispatchers.IO) { ArtLoader.load(ctx, song, version, px) }
     }
@@ -201,7 +222,7 @@ fun rememberArt(song: Song?, version: Int, px: Int): State<Bitmap?> {
 @Composable
 fun rememberCollectionArt(coverKey: String?, version: Int, px: Int): State<Bitmap?> {
     val ctx = LocalContext.current
-    val state = remember(coverKey, version) { mutableStateOf<Bitmap?>(null) }
+    val state = remember(coverKey) { mutableStateOf<Bitmap?>(null) }
     LaunchedEffect(coverKey, version) {
         state.value = if (coverKey == null) null else withContext(Dispatchers.IO) {
             ArtLoader.loadCollectionCover(ctx, coverKey, version, px)
@@ -212,10 +233,17 @@ fun rememberCollectionArt(coverKey: String?, version: Int, px: Int): State<Bitma
 
 @Composable
 fun rememberCoverPalette(song: Song?, version: Int): State<CoverPaletteColors?> {
-    val bmp by rememberArt(song, version, 128)
-    val state = remember(song?.id, version) { mutableStateOf<CoverPaletteColors?>(null) }
-    LaunchedEffect(song?.id, version, bmp) {
-        state.value = withContext(Dispatchers.Default) { ArtLoader.extractPalette(bmp) }
+    val ctx = LocalContext.current
+    val state = remember { mutableStateOf<CoverPaletteColors?>(null) }
+    LaunchedEffect(song?.id, version) {
+        state.value = if (song == null) {
+            null
+        } else {
+            withContext(Dispatchers.Default) {
+                val bmp = withContext(Dispatchers.IO) { ArtLoader.load(ctx, song, version, 128) }
+                ArtLoader.extractPalette(bmp)
+            }
+        }
     }
     return state
 }

@@ -3,12 +3,14 @@ package com.example.mymusic.ui
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
+import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
@@ -122,12 +124,22 @@ fun isDarkPalette(settings: Settings): Boolean {
 fun SystemBarsEffect(darkBackground: Boolean) {
     val view = LocalView.current
     if (!view.isInEditMode) {
-        SideEffect {
-            val window = view.context.findActivity()?.window ?: return@SideEffect
-            val ctrl = WindowCompat.getInsetsController(window, view)
-            ctrl.isAppearanceLightStatusBars = !darkBackground
-            ctrl.isAppearanceLightNavigationBars = !darkBackground
+        val applyBars = {
+            val window = view.context.findActivity()?.window
+            if (window != null) {
+                if (Build.VERSION.SDK_INT >= 29) {
+                    window.isNavigationBarContrastEnforced = false
+                }
+                val ctrl = WindowCompat.getInsetsController(window, view)
+                ctrl.isAppearanceLightStatusBars = !darkBackground
+                ctrl.isAppearanceLightNavigationBars = !darkBackground
+            }
         }
+        DisposableEffect(view, darkBackground) {
+            applyBars()
+            onDispose { }
+        }
+        SideEffect { applyBars() }
     }
 }
 

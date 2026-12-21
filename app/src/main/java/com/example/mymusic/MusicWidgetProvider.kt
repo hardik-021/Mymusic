@@ -100,8 +100,8 @@ class MusicWidgetProvider : AppWidgetProvider() {
             artExecutor.execute {
                 try {
                     val mediaUri = ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, songId)
-                    val raw = ArtLoader.load(ctx, songId, mediaUri, resolved!!.artVersion, 224)
-                    val circled = raw?.let { cropCircle(it, 224) }
+                    val raw = runCatching { ArtLoader.load(ctx, songId, mediaUri, resolved!!.artVersion, 256) }.getOrNull()
+                    val circled = raw?.let { runCatching { cropCircle(it, 256) }.getOrNull() }
                     cachedKey = cacheKey
                     cachedCover = circled
                     if (seq == updateSeq.get()) {
@@ -180,11 +180,12 @@ class MusicWidgetProvider : AppWidgetProvider() {
             )
         }
 
-        private fun cropCircle(src: Bitmap, sizePx: Int): Bitmap {
+        private fun cropCircle(src: Bitmap, maxSizePx: Int): Bitmap {
+            val sizePx = maxSizePx.coerceIn(1, 300)
             val out = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
             val canvas = Canvas(out)
             val shader = BitmapShader(src, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
-            val scale = max(sizePx.toFloat() / src.width, sizePx.toFloat() / src.height)
+            val scale = max(sizePx.toFloat() / src.width.coerceAtLeast(1), sizePx.toFloat() / src.height.coerceAtLeast(1))
             val dx = (sizePx - src.width * scale) / 2f
             val dy = (sizePx - src.height * scale) / 2f
             val matrix = Matrix().apply {

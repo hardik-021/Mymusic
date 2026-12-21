@@ -11,7 +11,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -72,7 +72,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -81,17 +80,13 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shadow
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.graphics.vector.PathParser
+import androidx.compose.ui.res.painterResource
 import androidx.core.graphics.ColorUtils
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -117,40 +112,6 @@ import kotlin.math.hypot
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
-private fun buildThemeShirtVector(): ImageVector {
-    val path1 = PathParser().parsePathString(
-        "M20.38 3.46 16 2a4 4 0 0 1-8 0L3.62 3.46a2 2 0 0 0-1.34 2.23l.58 3.47a1 1 0 0 0 .99.84H6v8c0 1.1.9 2 2 2h4",
-    ).toNodes()
-    val path2 = PathParser().parsePathString(
-        "M18 11.5V10h2.15a1 1 0 0 0 .99-.84l.58-3.47a2 2 0 0 0-1.34-2.23",
-    ).toNodes()
-    val path3 = PathParser().parsePathString(
-        "M14 16h7m0 0-2.5-2.5M21 16l-2.5 2.5",
-    ).toNodes()
-    val path4 = PathParser().parsePathString(
-        "M21 21h-7m0 0 2.5-2.5M14 21l2.5 2.5",
-    ).toNodes()
-    val whiteStroke = SolidColor(Color.White)
-    return ImageVector.Builder(
-        name = "ThemeShirt",
-        defaultWidth = 28.dp,
-        defaultHeight = 28.dp,
-        viewportWidth = 24f,
-        viewportHeight = 24f,
-    ).apply {
-        listOf(path1, path2, path3, path4).forEach { nodes ->
-            addPath(
-                pathData = nodes,
-                fill = null,
-                stroke = whiteStroke,
-                strokeLineWidth = 2f,
-                strokeLineCap = StrokeCap.Round,
-                strokeLineJoin = StrokeJoin.Round,
-            )
-        }
-    }.build()
-}
-
 private fun clampDarkStop(color: Color, maxLuma: Float): Color {
     val hsl = FloatArray(3)
     ColorUtils.colorToHSL(color.toArgb(), hsl)
@@ -167,73 +128,56 @@ private fun clampLightStop(color: Color, minLuma: Float): Color {
     return Color(ColorUtils.HSLToColor(hsl))
 }
 
-fun themeButtonGradientStops(palette: CoverPaletteColors?): Pair<Color, Color> {
-    if (palette == null) return Color(0xFFC68E17) to Color(0xFFA87B2D)
-    val c1 = if (palette.vibrant.luminance() > 0.34f) lerp(palette.vibrant, palette.dominant, 0.45f) else palette.vibrant
-    val c2 = if (palette.dominant.luminance() > 0.28f) lerp(palette.dominant, palette.darkMuted, 0.50f) else palette.dominant
-    return clampDarkStop(c1, 0.36f) to clampDarkStop(c2, 0.26f)
-}
-
 @Composable
 fun NowPlayingThemeButton(
-    coverPalette: CoverPaletteColors?,
+    tint: Color,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val vector = remember { buildThemeShirtVector() }
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
-    val (targetStart, targetEnd) = themeButtonGradientStops(coverPalette)
-    val animStart by animateColorAsState(
-        targetValue = if (pressed) lerp(targetStart, Color.White, 0.18f) else targetStart,
-        animationSpec = tween(durationMillis = if (pressed) 90 else 450),
-        label = "themeBtnStart",
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.95f else 1f,
+        animationSpec = tween(durationMillis = 90),
+        label = "themeBtnScale",
     )
-    val animEnd by animateColorAsState(
-        targetValue = if (pressed) lerp(targetEnd, Color.White, 0.18f) else targetEnd,
-        animationSpec = tween(durationMillis = if (pressed) 90 else 450),
-        label = "themeBtnEnd",
-    )
-    val (anchorMod, showLabel) = rememberButtonLabelAnchor("Player theme")
+    val (anchorMod, showLabel) = rememberButtonLabelAnchor("Change outfit")
     val shape = RoundedCornerShape(14.dp)
 
     Box(
         modifier = modifier
             .size(56.dp)
             .then(anchorMod)
-            .clip(shape)
-            .drawBehind {
-                // 145 deg linear gradient (CSS 0deg up, clockwise): dx = sin(145°), dy = -cos(145°)
-                val rad = 145.0 * (PI / 180.0)
-                val dx = sin(rad).toFloat()
-                val dy = (-cos(rad)).toFloat()
-                val halfDiag = hypot(size.width, size.height) / 2f
-                val c = Offset(size.width / 2f, size.height / 2f)
-                drawRect(
-                    brush = Brush.linearGradient(
-                        colors = listOf(animStart, animEnd),
-                        start = Offset(c.x - dx * halfDiag, c.y - dy * halfDiag),
-                        end = Offset(c.x + dx * halfDiag, c.y + dy * halfDiag),
-                    ),
-                )
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
             }
+            .clip(shape)
             .clickable(
                 interactionSource = interactionSource,
-                indication = null,
+                indication = LocalIndication.current,
                 onClick = {
                     showLabel()
                     onClick()
                 },
-            )
-            .semantics { contentDescription = "Player theme" },
+            ),
         contentAlignment = Alignment.Center,
     ) {
-        Image(
-            imageVector = vector,
-            contentDescription = null,
+        Icon(
+            painter = painterResource(com.example.mymusic.R.drawable.ic_change_outfit),
+            contentDescription = "Change outfit",
+            tint = tint,
             modifier = Modifier.size(28.dp),
         )
     }
+}
+
+private fun frostedLightStop(source: Color, lightness: Float): Color {
+    val hsl = FloatArray(3)
+    ColorUtils.colorToHSL(source.toArgb(), hsl)
+    val hue = hsl[0]
+    val sat = if (hsl[1] < 0.08f) hsl[1] else hsl[1].coerceAtLeast(0.40f)
+    return Color(ColorUtils.HSLToColor(floatArrayOf(hue, sat, lightness)))
 }
 
 private fun playerStyleBackgroundStops(style: PlayerStyle, palette: CoverPaletteColors?): List<Color> {
@@ -278,11 +222,11 @@ private fun playerStyleBackgroundStops(style: PlayerStyle, palette: CoverPalette
             clampDarkStop(palette.darkMuted, 0.15f),
         )
         PlayerStyle.LIGHT -> listOf(
-            clampLightStop(lerp(AppColors.LightPlayerGradient1, palette.lightVibrant, 0.32f), 0.84f),
-            clampLightStop(lerp(AppColors.LightPlayerGradient2, palette.vibrant, 0.18f), 0.90f),
-            AppColors.LightPlayerGradient3,
-            AppColors.LightPlayerGradient3,
-            AppColors.LightPlayerGradient3,
+            frostedLightStop(palette.vibrantOrDominant, 0.75f),
+            frostedLightStop(palette.vibrantOrDominant, 0.7825f),
+            frostedLightStop(palette.vibrantOrDominant, 0.815f),
+            frostedLightStop(palette.vibrantOrDominant, 0.8475f),
+            frostedLightStop(palette.vibrantOrDominant, 0.88f),
         )
     }
 }
@@ -290,11 +234,12 @@ private fun playerStyleBackgroundStops(style: PlayerStyle, palette: CoverPalette
 @Composable
 fun rememberAnimatedPlayerBrush(style: PlayerStyle, palette: CoverPaletteColors?): Brush {
     val stops = playerStyleBackgroundStops(style, palette)
-    val c0 by animateColorAsState(stops[0], tween(550), label = "npBg0")
-    val c1 by animateColorAsState(stops[1], tween(550), label = "npBg1")
-    val c2 by animateColorAsState(stops[2], tween(550), label = "npBg2")
-    val c3 by animateColorAsState(stops[3], tween(550), label = "npBg3")
-    val c4 by animateColorAsState(stops[4], tween(550), label = "npBg4")
+    val durationMs = if (style == PlayerStyle.LIGHT) 400 else 550
+    val c0 by animateColorAsState(stops[0], tween(durationMs), label = "npBg0")
+    val c1 by animateColorAsState(stops[1], tween(durationMs), label = "npBg1")
+    val c2 by animateColorAsState(stops[2], tween(durationMs), label = "npBg2")
+    val c3 by animateColorAsState(stops[3], tween(durationMs), label = "npBg3")
+    val c4 by animateColorAsState(stops[4], tween(durationMs), label = "npBg4")
     return Brush.verticalGradient(listOf(c0, c1, c2, c3, c4))
 }
 
@@ -485,7 +430,7 @@ fun SunsetRingVisual(
     val progressStroke = 5.dp * ringScale
     val knobDiameter = 10.dp * ringScale
     val density = LocalDensity.current
-    val timeFontSize = with(density) { (ringSize * 0.20f).toSp() }
+    val timeFontSize = with(density) { (ringSize * 0.16f).toSp() }
     val haptic = LocalHapticFeedback.current
     var lastHapticSec by remember { mutableIntStateOf(-1) }
 
@@ -536,23 +481,44 @@ fun SunsetRingVisual(
             },
         contentAlignment = Alignment.Center,
     ) {
-        AlbumArt(
-            song = song,
-            version = artVersion,
-            px = 800,
-            modifier = Modifier
-                .size(artSize)
-                .shadow(18.dp, CircleShape),
-            corner = Dimens.CircleClipRadius,
-            placeholderIconSize = (artSize * 0.30f).coerceAtLeast(36.dp),
-        )
-        // Subtle scrim so white elapsed time stays readable over bright album covers
-        Box(
-            modifier = Modifier
-                .size(artSize)
-                .clip(CircleShape)
-                .background(Color.Black.copy(alpha = 0.24f)),
-        )
+        Box(modifier = Modifier.size(artSize)) {
+            AlbumArt(
+                song = song,
+                version = artVersion,
+                px = 800,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .shadow(18.dp, CircleShape),
+                corner = Dimens.CircleClipRadius,
+                placeholderIconSize = (artSize * 0.30f).coerceAtLeast(36.dp),
+            )
+            // Subtle scrim so white elapsed time stays readable over bright album covers
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clip(CircleShape)
+                    .background(Color.Black.copy(alpha = 0.24f)),
+            )
+            Text(
+                text = fmtTime(shownMs),
+                maxLines = 1,
+                softWrap = false,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = artSize * 0.12f),
+                style = MaterialTheme.typography.displaySmall.copy(
+                    fontSize = timeFontSize,
+                    fontWeight = FontWeight.ExtraBold,
+                    fontFeatureSettings = "tnum",
+                    shadow = Shadow(
+                        color = Color.Black.copy(alpha = 0.65f),
+                        offset = Offset(0f, 3f),
+                        blurRadius = 16f,
+                    ),
+                ),
+                color = Color.White,
+            )
+        }
         Canvas(Modifier.fillMaxSize()) {
             val knobR = knobDiameter.toPx() / 2f
             val outerGlowR = knobR * 2.4f
@@ -583,18 +549,6 @@ fun SunsetRingVisual(
             drawCircle(color = Color.White.copy(alpha = 0.45f), radius = midGlowR, center = knobCenter)
             drawCircle(color = Color.White, radius = knobR, center = knobCenter)
         }
-        Text(
-            text = fmtTime(shownMs),
-            maxLines = 1,
-            softWrap = false,
-            style = MaterialTheme.typography.displaySmall.copy(
-                fontSize = timeFontSize,
-                fontWeight = FontWeight.ExtraBold,
-                fontFeatureSettings = "tnum",
-                shadow = Shadow(color = Color.Black.copy(alpha = 0.55f), blurRadius = 14f),
-            ),
-            color = Color.White,
-        )
     }
 }
 
@@ -689,7 +643,6 @@ fun NowPlayingThemePickerOverlay(
     onApply: (PlayerStyle) -> Unit,
 ) {
     BackHandler(onBack = onDismiss)
-    SystemBarsEffect(darkBackground = true)
 
     val styles = PlayerStyle.entries
     var focusedIndex by remember(initialStyle) { mutableIntStateOf(styles.indexOf(initialStyle).coerceAtLeast(0)) }
@@ -996,26 +949,47 @@ private fun ThemePreviewCard(
                     PlayerStyle.RING -> {
                         val ringScale = (previewArtSide / 256.dp).coerceAtLeast(0.55f)
                         val artSize = previewArtSide * 0.77f
-                        val timeFontSize = with(density) { (previewArtSide * 0.20f).toSp() }
+                        val timeFontSize = with(density) { (previewArtSide * 0.16f).toSp() }
                         Box(
                             modifier = Modifier.size(previewArtSide),
                             contentAlignment = Alignment.Center,
                         ) {
-                            AlbumArt(
-                                song = song,
-                                version = artVersion,
-                                px = 400,
-                                modifier = Modifier
-                                    .size(artSize)
-                                    .shadow(12.dp, CircleShape),
-                                corner = Dimens.CircleClipRadius,
-                            )
-                            Box(
-                                modifier = Modifier
-                                    .size(artSize)
-                                    .clip(CircleShape)
-                                    .background(Color.Black.copy(alpha = 0.24f)),
-                            )
+                            Box(modifier = Modifier.size(artSize)) {
+                                AlbumArt(
+                                    song = song,
+                                    version = artVersion,
+                                    px = 400,
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .shadow(12.dp, CircleShape),
+                                    corner = Dimens.CircleClipRadius,
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .clip(CircleShape)
+                                        .background(Color.Black.copy(alpha = 0.24f)),
+                                )
+                                Text(
+                                    text = "1:24",
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    modifier = Modifier
+                                        .align(Alignment.BottomCenter)
+                                        .padding(bottom = artSize * 0.12f),
+                                    style = MaterialTheme.typography.displaySmall.copy(
+                                        fontSize = timeFontSize,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        fontFeatureSettings = "tnum",
+                                        shadow = Shadow(
+                                            color = Color.Black.copy(alpha = 0.65f),
+                                            offset = Offset(0f, 2f),
+                                            blurRadius = 12f,
+                                        ),
+                                    ),
+                                    color = Color.White,
+                                )
+                            }
                             Canvas(Modifier.fillMaxSize()) {
                                 val knobR = (5.dp * ringScale).toPx()
                                 val r = (size.minDimension / 2f) - maxOf(15.dp.toPx() * ringScale, knobR * 2.4f)
@@ -1035,18 +1009,6 @@ private fun ThemePreviewCard(
                                 drawCircle(Color.White.copy(alpha = 0.45f), radius = knobR * 1.6f, center = kc)
                                 drawCircle(Color.White, radius = knobR, center = kc)
                             }
-                            Text(
-                                text = "1:24",
-                                maxLines = 1,
-                                softWrap = false,
-                                style = MaterialTheme.typography.displaySmall.copy(
-                                    fontSize = timeFontSize,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    fontFeatureSettings = "tnum",
-                                    shadow = Shadow(color = Color.Black.copy(alpha = 0.55f), blurRadius = 10f),
-                                ),
-                                color = Color.White,
-                            )
                         }
                     }
                     PlayerStyle.LIGHT -> {

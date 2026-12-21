@@ -430,9 +430,9 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 if (ok) {
                     refreshArtworkEverywhere(setOf(song.id), null)
-                    _status.tryEmit("Cover saved inside app")
+                    _status.tryEmit("This audio file can't store embedded cover art — saved inside MyMusic only.")
                 } else {
-                    _status.tryEmit("Couldn't save cover for this song.")
+                    _status.tryEmit("Couldn't save cover: this file can't store cover art or is read-only.")
                 }
             }
         }
@@ -469,6 +469,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun refreshArtworkEverywhere(targetIds: Set<Long>, edit: TagEdit?) {
+        targetIds.forEach { com.example.mymusic.ui.ArtLoader.evictSong(it) }
         val c = controller
         val curId = c?.currentMediaItem?.mediaId?.toLongOrNull()
         _artVersion.value += 1
@@ -488,15 +489,18 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                         )
                     } else base
                     if (id == curId) store.saveLastTrack(updated.id, updated.title, updated.artist)
-                    if (i == curIdx && c.isPlaying) {
-                        val pos = c.currentPosition
+                    if (i == curIdx) {
+                        val pos = c.currentPosition.coerceAtLeast(0L)
+                        val wasPlaying = c.isPlaying
                         c.replaceMediaItem(i, updated.toMediaItem(av))
                         c.seekTo(i, pos)
+                        if (!wasPlaying) c.pause()
                     } else {
                         c.replaceMediaItem(i, updated.toMediaItem(av))
                     }
                 }
             }
+            sync(true)
         }
         PlaybackService.notifyLibraryChanged(ctx, av)
     }
@@ -523,6 +527,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                 }
             }
             _busy.value = null
+            targets.forEach { com.example.mymusic.ui.ArtLoader.evictSong(it.id) }
             _artVersion.value += 1
             val av = _artVersion.value
             PlaybackService.artVersion = av
@@ -541,14 +546,16 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                 c.prepare()
                 c.seekTo(resume.first, resume.second)
                 if (resume.third) c.play()
+                sync(true)
             }
             PlaybackService.notifyLibraryChanged(ctx, av)
             val isCoverOnly = edit.cover != null && edit.title == null && edit.artist == null
             _status.tryEmit(
                 when {
-                    failed == 0 && okInApp > 0 -> "Cover saved inside app"
+                    failed == 0 && okInApp > 0 -> "This audio file can't store embedded cover art — saved inside MyMusic only."
                     failed == 0 && isCoverOnly -> "Cover saved"
                     failed == 0 -> "Saved changes"
+                    isCoverOnly -> "Couldn't save cover: this file can't store cover art or is read-only."
                     else -> "Couldn't save changes to this song file."
                 }
             )

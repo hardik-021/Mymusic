@@ -268,6 +268,10 @@ private fun Main(
     }
 
     var showNow by rememberSaveable { mutableStateOf(false) }
+    var nowPlayingThemePickerOpen by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(showNow) {
+        if (!showNow) nowPlayingThemePickerOpen = false
+    }
     var showEqSheet by remember { mutableStateOf(false) }
     var showSleepSheet by remember { mutableStateOf(false) }
     var showBackupSheet by remember { mutableStateOf(false) }
@@ -290,8 +294,14 @@ private fun Main(
     }
 
     val activePlayerStyle = PlayerStyle.fromKey(settings.playerStyle)
-    val nowPlayingDark = showNow && ui.current != null && (activePlayerStyle != PlayerStyle.LIGHT || (settings.playerBg == "image" && settings.bgVersion > 0))
-    SystemBarsEffect(if (showNow && ui.current != null) nowPlayingDark else (darkTheme || forceDarkBars))
+    val hasNowPlayingCustomBg = settings.playerBg == "image" && settings.bgVersion > 0
+    val useDarkSystemBars = when {
+        forceDarkBars -> true
+        showNow && ui.current != null ->
+            nowPlayingThemePickerOpen || activePlayerStyle != PlayerStyle.LIGHT || hasNowPlayingCustomBg
+        else -> darkTheme
+    }
+    SystemBarsEffect(useDarkSystemBars)
 
     val current = stack.last()
     val isImeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
@@ -491,20 +501,11 @@ private fun Main(
                             showNow = false
                             navigate(Screen.Settings)
                         },
+                        onThemePickerVisibleChange = { nowPlayingThemePickerOpen = it },
                         onClose = { showNow = false },
                     )
                 }
             }
-
-            // Glassmorphism notices anchored near the top so play controls stay uncovered
-            GlassNoticeHost(
-                hostState = snack,
-                inNowPlaying = showNow && ui.current != null,
-                modifier = Modifier.align(Alignment.TopCenter),
-            )
-
-            // 1-second glassmorphism button name labels above tapped icon-only buttons
-            ButtonLabelOverlay(labelController)
 
             if (showEqSheet) {
                 EqualizerDialog(
@@ -534,6 +535,16 @@ private fun Main(
             }
 
             DialogsHost(vm, dialogs, navigate)
+
+            // Glassmorphism notices anchored near the top so play controls stay uncovered
+            GlassNoticeHost(
+                hostState = snack,
+                inNowPlaying = showNow && ui.current != null,
+                modifier = Modifier.align(Alignment.TopCenter),
+            )
+
+            // 1-second glassmorphism button name labels above tapped icon-only buttons
+            ButtonLabelOverlay(labelController)
 
             busy?.let { msg ->
                 LoadingState(message = msg, scrim = true)

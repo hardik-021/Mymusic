@@ -8,7 +8,7 @@
     android:orientation="horizontal"
     android:paddingStart="16dp"
     android:paddingTop="14dp"
-    android:paddingEnd="18dp"
+    android:paddingEnd="16dp"
     android:paddingBottom="14dp">
 
     <ImageView
@@ -16,7 +16,7 @@
         android:layout_width="96dp"
         android:layout_height="96dp"
         android:contentDescription="@string/widget_cover_desc"
-        android:scaleType="fitCenter"
+        android:scaleType="centerCrop"
         android:src="@drawable/ic_widget_placeholder" />
 
     <LinearLayout
@@ -52,11 +52,12 @@
 
         <ProgressBar
             android:id="@+id/widget_progress"
-            style="?android:attr/progressBarStyleHorizontal"
             android:layout_width="match_parent"
             android:layout_height="4dp"
             android:layout_marginTop="10dp"
             android:layout_marginBottom="10dp"
+            android:indeterminate="false"
+            android:indeterminateOnly="false"
             android:max="1000"
             android:progress="0"
             android:progressDrawable="@drawable/bg_widget_progress" />
@@ -67,45 +68,56 @@
             android:gravity="center_vertical"
             android:orientation="horizontal">
 
-            <ImageButton
-                android:id="@+id/widget_prev"
-                android:layout_width="40dp"
-                android:layout_height="40dp"
-                android:background="@drawable/bg_widget_icon_btn"
-                android:contentDescription="@string/widget_prev"
-                android:padding="6dp"
-                android:scaleType="fitCenter"
-                android:src="@drawable/ic_widget_prev" />
-
-            <Space
+            <FrameLayout
                 android:layout_width="0dp"
-                android:layout_height="1dp"
-                android:layout_weight="1" />
+                android:layout_height="wrap_content"
+                android:layout_weight="1">
 
-            <ImageButton
-                android:id="@+id/widget_play_pause"
-                android:layout_width="48dp"
-                android:layout_height="48dp"
-                android:background="@drawable/bg_widget_play_btn"
-                android:contentDescription="@string/widget_play"
-                android:padding="11dp"
-                android:scaleType="fitCenter"
-                android:src="@drawable/ic_widget_play" />
+                <ImageButton
+                    android:id="@+id/widget_prev"
+                    android:layout_width="40dp"
+                    android:layout_height="40dp"
+                    android:layout_gravity="start|center_vertical"
+                    android:background="@drawable/bg_widget_icon_btn"
+                    android:contentDescription="@string/widget_prev"
+                    android:padding="6dp"
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/ic_widget_prev" />
+            </FrameLayout>
 
-            <Space
+            <FrameLayout
                 android:layout_width="0dp"
-                android:layout_height="1dp"
-                android:layout_weight="1" />
+                android:layout_height="wrap_content"
+                android:layout_weight="1">
 
-            <ImageButton
-                android:id="@+id/widget_next"
-                android:layout_width="40dp"
-                android:layout_height="40dp"
-                android:background="@drawable/bg_widget_icon_btn"
-                android:contentDescription="@string/widget_next"
-                android:padding="6dp"
-                android:scaleType="fitCenter"
-                android:src="@drawable/ic_widget_next" />
+                <ImageButton
+                    android:id="@+id/widget_play_pause"
+                    android:layout_width="48dp"
+                    android:layout_height="48dp"
+                    android:layout_gravity="center"
+                    android:background="@drawable/bg_widget_play_btn"
+                    android:contentDescription="@string/widget_play"
+                    android:padding="11dp"
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/ic_widget_play" />
+            </FrameLayout>
+
+            <FrameLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1">
+
+                <ImageButton
+                    android:id="@+id/widget_next"
+                    android:layout_width="40dp"
+                    android:layout_height="40dp"
+                    android:layout_gravity="end|center_vertical"
+                    android:background="@drawable/bg_widget_icon_btn"
+                    android:contentDescription="@string/widget_next"
+                    android:padding="6dp"
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/ic_widget_next" />
+            </FrameLayout>
         </LinearLayout>
     </LinearLayout>
 </LinearLayout>

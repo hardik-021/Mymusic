@@ -177,6 +177,7 @@ fun NowPlaying(
     onHideSong: (Song) -> Unit,
     onOpenSettings: () -> Unit,
     onClose: () -> Unit,
+    onThemePickerVisibleChange: (Boolean) -> Unit = {},
 ) {
     val ctx = LocalContext.current
     val view = LocalView.current
@@ -192,6 +193,12 @@ fun NowPlaying(
     var drag by remember { mutableFloatStateOf(0f) }
     var showLyrics by rememberSaveable { mutableStateOf(false) }
     var showThemePicker by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(showThemePicker) {
+        onThemePickerVisibleChange(showThemePicker)
+    }
+    DisposableEffect(Unit) {
+        onDispose { onThemePickerVisibleChange(false) }
+    }
     var showMoreSheet by rememberSaveable { mutableStateOf(false) }
     var showEq by rememberSaveable { mutableStateOf(false) }
     var showSleep by rememberSaveable { mutableStateOf(false) }
@@ -263,7 +270,8 @@ fun NowPlaying(
     val secondaryContent = baseContent.copy(alpha = 0.65f)
     val accent = if (effectiveDark) AppColors.DarkTurquoisePrimary else AppColors.LightTurquoisePrimary
     val coverPalette by rememberCoverPalette(song, artVersion)
-    val dynamicBrush = rememberAnimatedPlayerBrush(style, coverPalette)
+    val stylePalette = if (isLightStyle && settings.playerBg != "blur") null else coverPalette
+    val dynamicBrush = rememberAnimatedPlayerBrush(style, stylePalette)
 
     val cfg = LocalConfiguration.current
     val isLandscape = cfg.screenWidthDp > cfg.screenHeightDp
@@ -344,7 +352,6 @@ fun NowPlaying(
                         handleColor = baseContent.copy(alpha = Dimens.AlphaDragHandle),
                         baseContent = baseContent,
                         showLyrics = showLyrics,
-                        coverPalette = coverPalette,
                         onSelectLyrics = { showLyrics = it },
                         onClose = onClose,
                         onOpenThemePicker = { showThemePicker = true },
@@ -640,7 +647,6 @@ private fun NowPlayingTopBar(
     handleColor: Color,
     baseContent: Color,
     showLyrics: Boolean,
-    coverPalette: CoverPaletteColors?,
     onSelectLyrics: (Boolean) -> Unit,
     onClose: () -> Unit,
     onOpenThemePicker: () -> Unit,
@@ -732,7 +738,7 @@ private fun NowPlayingTopBar(
                 horizontalArrangement = Arrangement.spacedBy(Dimens.Space4),
             ) {
                 NowPlayingThemeButton(
-                    coverPalette = coverPalette,
+                    tint = baseContent,
                     onClick = onOpenThemePicker,
                 )
                 LabeledIconButton(

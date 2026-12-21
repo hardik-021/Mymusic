@@ -4,6 +4,7 @@
 -keep class com.example.mymusic.MainActivity { *; }
 -keep class com.example.mymusic.PlaybackService { *; }
 -keep class com.example.mymusic.MusicWidgetProvider { *; }
+-keep class com.example.mymusic.MusicWidgetProvider$** { *; }
 -keep class * extends android.appwidget.AppWidgetProvider { *; }
 -keep class * extends androidx.media3.session.MediaSessionService { *; }
 

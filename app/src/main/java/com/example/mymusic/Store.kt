@@ -28,7 +28,7 @@ enum class PlayerStyle(val key: String, val label: String) {
 }
 
 data class Settings(
-    val themeId: String = "system",
+    val themeId: String = "mono",
     val playerStyle: String = PlayerStyle.VINYL.key,   // vinyl | ring | light
     val playerBg: String = "blur",       // plain | blur | image
     val appBg: String = "none",          // none | image

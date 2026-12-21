@@ -7,6 +7,7 @@ import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.RectF
 import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTransformGestures
@@ -16,12 +17,12 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
@@ -46,12 +47,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -59,8 +57,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -69,7 +65,10 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 
-/** Full-screen manual square image cropper with drag, pinch-to-zoom, and 90-degree rotation. */
+/**
+ * Full-screen edge-to-edge manual square image cropper rendered inside the main Activity window
+ * so real system status/navigation bar insets always keep bottom controls above the nav bar.
+ */
 @Composable
 fun ImageCropScreen(
     imageUri: Uri,
@@ -82,6 +81,10 @@ fun ImageCropScreen(
     var baseBitmap by remember(imageUri) { mutableStateOf<Bitmap?>(null) }
     var loadFailed by remember(imageUri) { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
+
+    BackHandler(enabled = true) {
+        if (!saving) onCancel()
+    }
 
     LaunchedEffect(imageUri) {
         val loaded = withContext(Dispatchers.IO) {
@@ -113,16 +116,18 @@ fun ImageCropScreen(
     var offsetY by remember(imageUri, rotationDeg) { mutableFloatStateOf(0f) }
     var currentCropSidePx by remember { mutableFloatStateOf(0f) }
 
-    Dialog(
-        onDismissRequest = { if (!saving) onCancel() },
-        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black)
+            .pointerInput(Unit) { },
     ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color.Black)
                 .statusBarsPadding()
-                .navigationBarsPadding(),
+                .navigationBarsPadding()
+                .displayCutoutPadding(),
         ) {
             // Top bar
             Row(
@@ -165,7 +170,7 @@ fun ImageCropScreen(
                 val density = LocalDensity.current
                 val maxW = with(density) { maxWidth.toPx() }
                 val maxH = with(density) { maxHeight.toPx() }
-                val cropSidePx = min(maxW, maxH) * 0.84f
+                val cropSidePx = (min(maxW, maxH) * 0.84f).coerceAtLeast(1f)
                 currentCropSidePx = cropSidePx
 
                 val bmp = rotatedBitmap
@@ -195,7 +200,6 @@ fun ImageCropScreen(
                     Canvas(
                         modifier = Modifier
                             .fillMaxSize()
-                            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
                             .pointerInput(bmp, cropSidePx) {
                                 detectTransformGestures { _, pan, zoomChange, _ ->
                                     val nextZoom = (zoom * zoomChange).coerceIn(1f, 5f)
@@ -217,17 +221,26 @@ fun ImageCropScreen(
                             dstSize = IntSize(drawW.roundToInt().coerceAtLeast(1), drawH.roundToInt().coerceAtLeast(1)),
                         )
 
-                        // Dark scrim with clear square window
+                        // Dim ONLY the four bands outside the crop square (never covers the image inside)
                         val sqLeft = (size.width - cropSidePx) / 2f
                         val sqTop = (size.height - cropSidePx) / 2f
-                        drawRect(color = Color.Black.copy(alpha = 0.62f))
-                        drawRect(
-                            color = Color.Transparent,
-                            topLeft = Offset(sqLeft, sqTop),
-                            size = Size(cropSidePx, cropSidePx),
-                            blendMode = BlendMode.Clear,
-                        )
-                        // Subtle grid + frame
+                        val sqRight = sqLeft + cropSidePx
+                        val sqBottom = sqTop + cropSidePx
+                        val scrim = Color.Black.copy(alpha = 0.62f)
+                        if (sqTop > 0f) {
+                            drawRect(color = scrim, topLeft = Offset.Zero, size = Size(size.width, sqTop))
+                        }
+                        if (sqBottom < size.height) {
+                            drawRect(color = scrim, topLeft = Offset(0f, sqBottom), size = Size(size.width, size.height - sqBottom))
+                        }
+                        if (sqLeft > 0f) {
+                            drawRect(color = scrim, topLeft = Offset(0f, sqTop), size = Size(sqLeft, cropSidePx))
+                        }
+                        if (sqRight < size.width) {
+                            drawRect(color = scrim, topLeft = Offset(sqRight, sqTop), size = Size(size.width - sqRight, cropSidePx))
+                        }
+
+                        // Grid + square frame
                         drawRect(
                             color = Color.White.copy(alpha = 0.85f),
                             topLeft = Offset(sqLeft, sqTop),
@@ -239,13 +252,13 @@ fun ImageCropScreen(
                             drawLine(
                                 color = Color.White.copy(alpha = 0.22f),
                                 start = Offset(sqLeft + third * i, sqTop),
-                                end = Offset(sqLeft + third * i, sqTop + cropSidePx),
+                                end = Offset(sqLeft + third * i, sqBottom),
                                 strokeWidth = 1.dp.toPx(),
                             )
                             drawLine(
                                 color = Color.White.copy(alpha = 0.22f),
                                 start = Offset(sqLeft, sqTop + third * i),
-                                end = Offset(sqLeft + cropSidePx, sqTop + third * i),
+                                end = Offset(sqRight, sqTop + third * i),
                                 strokeWidth = 1.dp.toPx(),
                             )
                         }
@@ -254,9 +267,9 @@ fun ImageCropScreen(
                         val cornerStroke = 3.dp.toPx()
                         val corners = listOf(
                             Offset(sqLeft, sqTop) to Pair(Offset(cornerLen, 0f), Offset(0f, cornerLen)),
-                            Offset(sqLeft + cropSidePx, sqTop) to Pair(Offset(-cornerLen, 0f), Offset(0f, cornerLen)),
-                            Offset(sqLeft, sqTop + cropSidePx) to Pair(Offset(cornerLen, 0f), Offset(0f, -cornerLen)),
-                            Offset(sqLeft + cropSidePx, sqTop + cropSidePx) to Pair(Offset(-cornerLen, 0f), Offset(0f, -cornerLen)),
+                            Offset(sqRight, sqTop) to Pair(Offset(-cornerLen, 0f), Offset(0f, cornerLen)),
+                            Offset(sqLeft, sqBottom) to Pair(Offset(cornerLen, 0f), Offset(0f, -cornerLen)),
+                            Offset(sqRight, sqBottom) to Pair(Offset(-cornerLen, 0f), Offset(0f, -cornerLen)),
                         )
                         corners.forEach { (pt, dirs) ->
                             drawLine(accent, pt, pt + dirs.first, strokeWidth = cornerStroke)
@@ -277,7 +290,7 @@ fun ImageCropScreen(
                 Text(
                     text = "Drag & pinch to zoom",
                     style = MaterialTheme.typography.bodySmall,
-                    color = Color.White.copy(alpha = 0.65f),
+                    color = Color.White.copy(alpha = 0.72f),
                     modifier = Modifier.weight(1f),
                 )
                 TextButton(
@@ -325,18 +338,19 @@ private fun exportSquareCrop(
     val totalScale = minScale * zoom
 
     val srcSide = cropSidePx / totalScale
-    val srcLeft = (imgW / 2f + (-cropSidePx / 2f - offsetX) / totalScale).coerceIn(0f, (imgW - srcSide).coerceAtLeast(0f))
-    val srcTop = (imgH / 2f + (-cropSidePx / 2f - offsetY) / totalScale).coerceIn(0f, (imgH - srcSide).coerceAtLeast(0f))
+    val maxSide = min(rotatedBitmap.width, rotatedBitmap.height).coerceAtLeast(1)
+    val srcSidePx = srcSide.roundToInt().coerceIn(1, maxSide)
+    val srcLeftPx = (imgW / 2f + (-cropSidePx / 2f - offsetX) / totalScale)
+        .roundToInt()
+        .coerceIn(0, (rotatedBitmap.width - srcSidePx).coerceAtLeast(0))
+    val srcTopPx = (imgH / 2f + (-cropSidePx / 2f - offsetY) / totalScale)
+        .roundToInt()
+        .coerceIn(0, (rotatedBitmap.height - srcSidePx).coerceAtLeast(0))
 
-    val targetSide = min(outputSize, srcSide.roundToInt().coerceAtLeast(256))
+    val targetSide = min(outputSize, srcSidePx.coerceAtLeast(256))
     val out = Bitmap.createBitmap(targetSide, targetSide, Bitmap.Config.ARGB_8888)
     val canvas = android.graphics.Canvas(out)
-    val srcRect = Rect(
-        srcLeft.roundToInt(),
-        srcTop.roundToInt(),
-        (srcLeft + srcSide).roundToInt().coerceAtMost(rotatedBitmap.width),
-        (srcTop + srcSide).roundToInt().coerceAtMost(rotatedBitmap.height),
-    )
+    val srcRect = Rect(srcLeftPx, srcTopPx, srcLeftPx + srcSidePx, srcTopPx + srcSidePx)
     val dstRect = RectF(0f, 0f, targetSide.toFloat(), targetSide.toFloat())
     canvas.drawBitmap(rotatedBitmap, srcRect, dstRect, Paint(Paint.FILTER_BITMAP_FLAG))
     return ByteArrayOutputStream().also { out.compress(Bitmap.CompressFormat.JPEG, 92, it) }.toByteArray()
