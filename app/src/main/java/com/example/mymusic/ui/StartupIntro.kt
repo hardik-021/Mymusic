@@ -22,9 +22,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
@@ -248,7 +246,7 @@ fun ColdStartIntro(
 
             Spacer(Modifier.height(14.dp))
 
-            // (d) "MyMusic" fades in and slides up 12dp
+            // (d) "MyMusic" fades in and slides up 12dp, with creator credit right underneath
             Text(
                 text = "MyMusic",
                 style = MaterialTheme.typography.headlineMedium.copy(
@@ -261,18 +259,18 @@ fun ColdStartIntro(
                     .offset { IntOffset(0, titleOffsetDp.value.dp.roundToPx()) }
                     .alpha(titleAlpha.value),
             )
-        }
 
-        Text(
-            text = stringResource(R.string.created_by_credit),
-            fontSize = 13.sp,
-            letterSpacing = 0.5.sp,
-            color = Color.White.copy(alpha = 0.70f),
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .navigationBarsPadding()
-                .padding(bottom = 32.dp)
-                .alpha(creditAlpha.value),
-        )
+            Spacer(Modifier.height(10.dp))
+
+            Text(
+                text = stringResource(R.string.created_by_credit),
+                fontSize = 13.sp,
+                letterSpacing = 0.5.sp,
+                color = Color.White.copy(alpha = 0.75f),
+                modifier = Modifier
+                    .offset { IntOffset(0, titleOffsetDp.value.dp.roundToPx()) }
+                    .alpha(creditAlpha.value),
+            )
+        }
     }
 }
