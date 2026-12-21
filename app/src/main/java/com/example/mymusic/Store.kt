@@ -13,9 +13,23 @@ data class LastTrack(val songId: Long, val title: String, val artist: String)
 
 data class PlayEvent(val songId: Long, val timestampMs: Long, val title: String, val artist: String)
 
+enum class PlayerStyle(val key: String, val label: String) {
+    VINYL("vinyl", "Vinyl Classic"),
+    RING("ring", "Sunset Ring"),
+    LIGHT("light", "Frosted Light");
+
+    companion object {
+        fun fromKey(raw: String?): PlayerStyle = when (raw?.lowercase()) {
+            "ring" -> RING
+            "light" -> LIGHT
+            else -> VINYL
+        }
+    }
+}
+
 data class Settings(
     val themeId: String = "system",
-    val playerStyle: String = "cover",   // cover | vinyl
+    val playerStyle: String = PlayerStyle.VINYL.key,   // vinyl | ring | light
     val playerBg: String = "blur",       // plain | blur | image
     val appBg: String = "none",          // none | image
     val dim: Float = 0.5f,
@@ -24,6 +38,7 @@ data class Settings(
     val sortAsc: Boolean = true,
     val minDurationSec: Int = 30,
     val excludedFolders: Set<String> = emptySet(),
+    val keepScreenOn: Boolean = false,
 )
 
 /** Small JSON-in-SharedPreferences store: playlists, favorites, play stats, hidden songs, settings. */
@@ -354,6 +369,7 @@ class Store(ctx: Context) {
         .put("appBg", s.appBg).put("dim", s.dim.toDouble()).put("bgVersion", s.bgVersion)
         .put("sortKey", s.sortKey).put("sortAsc", s.sortAsc).put("minDurationSec", s.minDurationSec)
         .put("excludedFolders", JSONArray(s.excludedFolders.toList()))
+        .put("keepScreenOn", s.keepScreenOn)
 
     private fun settingsFromJson(j: JSONObject): Settings {
         val d = Settings()
@@ -370,6 +386,7 @@ class Store(ctx: Context) {
             sortAsc = j.optBoolean("sortAsc", d.sortAsc),
             minDurationSec = j.optInt("minDurationSec", d.minDurationSec),
             excludedFolders = ex,
+            keepScreenOn = j.optBoolean("keepScreenOn", d.keepScreenOn),
         )
     }
 

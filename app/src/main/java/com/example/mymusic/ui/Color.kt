@@ -44,14 +44,52 @@ object AppColors {
     // Media & Overlay semantic colors
     val Scrim = Color.Black
     val OnOverlay = Color.White
+    val WhiteButtonSurface = Color.White
+    val WhiteButtonContent = Color(0xFF1C1C1E)
     val ScrubberPillBackground = Color.White
     val ScrubberPillContent = Color(0xFF1C1C1E)
+    val LogoCircleBackground = Color(0xFFEAF7FF)
+    val RecapGradientStart = Color(0xFF0E8F84)
+    val RecapGradientEnd = Color(0xFF1E78FF)
+    val GoldRank = Color(0xFFF5C451)
+    val AlertBadgeRed = Color(0xFFEF4444)
+    val SkinSwatchCyan = Color(0xFF2EC4B6)
+    val SkinSwatchAmber = Color(0xFFFFB74D)
+    val SkinSwatchPink = Color(0xFFFF6B9D)
     val VinylDisc = Color(0xFF111111)
+    val VinylDiscRim = Color(0xFF262930)
     val VinylGroove = Color(0x0FFFFFFF)
-    val VinylArm = Color(0xFFCCCCCC)
-    val VinylPivot = Color(0xFF999999)
-    val VinylStylus = Color(0xFFEEEEEE)
+    val VinylArm = Color(0xFFE2E8F0)
+    val VinylPivot = Color(0xFFCBD5E1)
+    val VinylPivotStroke = Color(0xFF334155)
+    val VinylPivotCenter = Color(0xFF475569)
+    val VinylStylus = Color(0xFFF8FAFC)
     val QrBackground = Color.White
+
+    // Now Playing styles & Theme Picker
+    val VinylGradient1 = Color(0xFF16325B)
+    val VinylGradient2 = Color(0xFF354B7E)
+    val VinylGradient3 = Color(0xFF8E86B2)
+    val VinylGradient4 = Color(0xFF1C2331)
+    val VinylGradient5 = Color(0xFF0B0E14)
+
+    val RingGradient1 = Color(0xFF6E4F8F)
+    val RingGradient2 = Color(0xFF5C759E)
+    val RingGradient3 = Color(0xFFD48C7A)
+    val RingGradient4 = Color(0xFF5C4966)
+
+    val LightPlayerGradient1 = Color(0xFFDBEAFE)
+    val LightPlayerGradient2 = Color(0xFFF0F9FF)
+    val LightPlayerGradient3 = Color(0xFFF8FAFC)
+    val LightPlayerText = Color(0xFF0F172A)
+
+    val FavoriteHeart = Color(0xFFEF4444)
+
+    // Part 2 dark glass Three-Dot Menu bottom sheet
+    val GlassSheetTop = Color(0xF51E3A5F)
+    val GlassSheetBottom = Color(0xFA152A45)
+    val GlassTileSurface = Color(0x14FFFFFF)
+    val GlassTileBorder = Color(0x14FFFFFF)
 
     // Optional theme palette accents & surfaces
     val MidnightPrimary = Color(0xFF8AB4F8)

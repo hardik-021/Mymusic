@@ -9,4 +9,44 @@
     <string name="widget_cover_desc">Album cover</string>
     <string name="widget_empty_title">MyMusic</string>
     <string name="widget_empty_subtitle">Tap to play music</string>
+
+    <!-- Startup & About -->
+    <string name="created_by_credit">Created by Hardik Nokam</string>
+    <string name="about_title">About</string>
+    <string name="about_menu_title">About MyMusic</string>
+    <string name="about_menu_subtitle">Version, creator, and features</string>
+    <string name="about_version_format">Version %1$s</string>
+    <string name="about_tagline">Personal, ad-free local music player</string>
+    <string name="about_github_label">GitHub</string>
+    <string name="about_github_handle">github.com/hardik-021</string>
+    <string name="about_github_url">https://github.com/hardik-021</string>
+    <string name="about_open_github">Open GitHub repository</string>
+    <string name="about_features_heading">Features</string>
+
+    <string name="about_group_library">Library &amp; discovery</string>
+    <string name="about_feat_tabs">Songs, Playlists, Folders, Albums &amp; Artists tabs</string>
+    <string name="about_feat_for_you">For You home with Recently played, Most played, Recently added &amp; Favorites</string>
+    <string name="about_feat_search">Full-screen Search across songs, albums &amp; artists</string>
+
+    <string name="about_group_player">Now Playing &amp; audio</string>
+    <string name="about_feat_styles">3 Now Playing styles (Vinyl Classic, Sunset Ring, Frosted Light) with theme picker</string>
+    <string name="about_feat_lyrics">Lyrics viewer with synced auto-scroll</string>
+    <string name="about_feat_eq">Equalizer presets, bass boost &amp; virtualizer</string>
+    <string name="about_feat_timer_speed">Sleep timer &amp; playback speed (0.5x–2.0x)</string>
+    <string name="about_feat_boost" formatted="false">Volume boost (125%–200% via LoudnessEnhancer)</string>
+
+    <string name="about_group_files">Files &amp; library tools</string>
+    <string name="about_feat_tags">Embedded audio tag editor (ID3, MP4, FLAC)</string>
+    <string name="about_feat_cover">Save custom cover art directly inside audio files</string>
+    <string name="about_feat_ringtone">Set any song as default phone ringtone</string>
+    <string name="about_feat_hide">Hide songs &amp; excluded folders</string>
+    <string name="about_feat_backup">JSON backup &amp; restore for playlists, stats &amp; settings</string>
+
+    <string name="about_group_system">System &amp; extras</string>
+    <string name="about_feat_notif">Lock-screen player &amp; media notification controls</string>
+    <string name="about_feat_widget">Home-screen player widgets</string>
+    <string name="about_feat_recap">Monthly listening recap</string>
+    <string name="about_feat_badges">Listening achievement badges</string>
+    <string name="about_feat_transfer">Phone-to-phone transfer by QR code or PIN</string>
+    <string name="about_feat_themes">Custom backgrounds &amp; dark/light turquoise theme</string>
 </resources>

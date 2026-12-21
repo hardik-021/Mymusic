@@ -1,60 +1,120 @@
-# MyMusic
+<p align="center">
+  <img src="design/export/ic_launcher_play_store_512.png" width="96" alt="MyMusic logo" />
+</p>
 
-A personal, ad-free Material 3 music player (Kotlin, Jetpack Compose, Media3) featuring a Clean Dark Minimal default theme (`#1C1C1E` surfaces, `#2A2A2D` cards, deep green `#1F7A4D` accent, full Light mode support) plus embedded tag-level cover editing:
+<h1 align="center">MyMusic</h1>
 
-**Set cover = saved INSIDE the audio file.** Pick any image for a song (or a whole album). MyMusic writes it
-into the file's own tags (ID3 `APIC` for MP3, `covr` for M4A, picture block for FLAC), so other music apps
-that read embedded artwork show the same picture.
+<p align="center">A clean, offline-first Material 3 local music player for Android with embedded tag and cover art editing.</p>
 
-## What matches the original's structure
-| Original (from its layouts/menus) | MyMusic |
-|---|---|
-| Main tabs: For you, Songs, Playlists, Albums, Artists, Folders, Genres | same tabs |
-| For you: recent / most played shelves | Recently added, Most played, Recently played, Favorites |
-| Playlists (add, rename, delete, backup) | create / rename / delete / add / remove, JSON backup & restore |
-| Song "more" menu (play next, queue, playlist, album, artist, info, hide, delete, share, change cover, tag editor) | same menu |
-| Search screen | Rounded search bar, filter chips (Songs, Albums, Artists, Playlists), recent searches, grouped results |
-| Queue screen (clear, remove) | Queue (current track highlighted, drag handles to reorder, swipe to remove, clear) |
-| Now playing: cover and record ("oval") styles, lyrics, themes | Edge-to-edge player with swipeable art/Vinyl disc, Palette tint, marquee title, synced Lyrics, landscape & compact phone layouts |
-| Lock-screen player & notification controls | Media3 `MediaSession` with embedded cover art, play/pause/skip/seek, Favorite & Repeat/Shuffle controls |
-| Home-screen widget | Home-screen player widget with cover art, song title, artist, and play/pause/next/previous controls |
-| Equalizer v2, sleep timer, playing speed | Equalizer bottom pill + presets + bass boost + virtualizer, sleep timer, speed 0.5x-2x |
-| Theme chooser / custom theme | Clean Dark & Light minimal themes (`#1F7A4D` accent), additional color palettes + custom background image (free, no VIP) |
-| Monthly recap | Listening stats per month: cards with large numbers, progress rings, top songs, artists & albums |
-| Badges | Listening achievements grid with locked/unlocked states, progress indicators, and persistent unlock dates |
-| Phone-to-phone transfer | Share songs, playlists & favorites over Wi-Fi via QR code (`play-services-code-scanner`) or PIN |
-| Ringtone setter | Set any song as default phone ringtone with `WRITE_SETTINGS` permission flow |
-| Settings: scan, hidden files, excluded folders | min song length, excluded folders, hidden songs, refresh |
-| Tag editor | title, artist, album, album artist, genre, year, track (saved in the file) |
+<p align="center">
+  <strong>Created by Hardik Nokam</strong> · <a href="https://github.com/hardik-021">https://github.com/hardik-021</a>
+</p>
 
-Not included: ads, billing/VIP, analytics.
+---
 
-## Build the APK
+## Download
 
-**Option A, no computer (GitHub Actions)**
-1. Create a GitHub repo and upload this folder's contents.
-2. Open *Actions* -> *Build APK* -> *Run workflow*.
-3. Download the `MyMusic-debug-apk` artifact, unzip, install `app-debug.apk`.
+- **ARM64 phones (recommended, smaller download):** [`release/MyMusic-v1.0-arm64-v8a.apk`](release/MyMusic-v1.0-arm64-v8a.apk)
+- **Universal (all ABIs):** [`release/MyMusic-v1.0-universal.apk`](release/MyMusic-v1.0-universal.apk)
 
-**Option B, Android Studio / CLI**: open the folder, let Gradle sync, or run:
+### Install steps
+1. Download the APK file for your device above.
+2. When Android prompts you, enable **Install unknown apps** for your browser or file manager.
+3. Open the downloaded `.apk` and tap **Install**.
+
+---
+
+## Features
+
+Verified offline capabilities (no ad SDKs, billing libraries, or analytics trackers in the build):
+
+### Library & discovery
+- **Songs, Playlists, Folders, Albums & Artists tabs** (with scrollable pager, sorting, and multi-select batch actions)
+- **For You home** with Recently played, Most played, Recently added, Favorites, and Monthly Recap preview
+- **Full-screen Search** across songs, albums, and artists with recent search history and filter chips
+
+### Now Playing & audio
+- **3 Now Playing styles** (**Vinyl Classic**, **Sunset Ring**, **Frosted Light**) and a live swipeable **Player theme** picker
+- **Lyrics viewer** with embedded/LRC lookup and synced auto-scroll
+- **Equalizer** presets, bass boost, and virtualizer
+- **Sleep timer** countdown and **playback speed** control (`0.5x`–`2.0x`)
+- **Volume boost** (`125%`–`200%` via `LoudnessEnhancer`) with hardware-synced volume slider
+
+### Files & library tools
+- **Embedded tag editor** for MP3 (ID3), MP4/M4A, FLAC, and Vorbis files
+- **Change cover** saves album artwork directly inside the audio file
+- **Set as ringtone** with the `WRITE_SETTINGS` permission flow
+- **Hide songs** (with Undo) and **excluded folders** filtering
+- **JSON backup & restore** for playlists, favorites, play counts, hidden songs, and settings
+
+### System & extras
+- **Lock-screen player & media notification controls** powered by Media3 `MediaSession`
+- **Home-screen widgets** with cover art, track info, and playback controls
+- **Monthly recap** statistics and top tracks
+- **Listening badges** unlocked from playback milestones
+- **Phone-to-phone transfer** over local Wi-Fi using QR code scanning or PIN
+- **Custom background images** and **dark/light turquoise theme**
+
+---
+
+## Tech Stack
+
+- **Language:** Kotlin (`2.0.21`)
+- **UI:** Jetpack Compose (BOM `2024.12.01`), Material 3, Material Icons, `androidx.core:core-splashscreen`
+- **Lifecycle & Core:** `androidx.core:core-ktx`, `androidx.activity:activity-compose`, `androidx.lifecycle:lifecycle-viewmodel-compose`, `androidx.lifecycle:lifecycle-runtime-compose`
+- **Audio & Media:** AndroidX Media3 (`media3-common`, `media3-exoplayer`, `media3-session`), Android AudioFX (`Equalizer`, `BassBoost`, `Virtualizer`, `LoudnessEnhancer`)
+- **Tags & Artwork:** `jaudiotagger` (`2.2.3`)
+- **Transfer & QR:** Google Play Services Code Scanner (`play-services-code-scanner`), ZXing Core (`3.5.3`)
+
+---
+
+## Requirements
+
+- **minSdk:** `30` (Android 11) — required for `MediaStore.createWriteRequest` when writing tags and cover art
+- **targetSdk:** `35` (Android 15)
+
+---
+
+## Build from Source
+
+- **JDK:** 17
+- **Gradle:** 8.9 (wrapper included)
+- **compileSdk:** 35
+
+### Debug APK
 ```powershell
-.\gradlew.bat assembleDebug lintDebug
+.\gradlew.bat assembleDebug
 ```
-Debug APK output: `app/build/outputs/apk/debug/app-debug.apk`.
+Output: `app/build/outputs/apk/debug/app-debug.apk`
 
-Requires Android 11+ (API 30), because editing audio files needs `MediaStore.createWriteRequest`.
+### Signed Release APKs
+Place a `keystore.properties` file at the project root pointing to your release keystore (not committed to git), then run:
+```powershell
+.\gradlew.bat assembleRelease
+```
+On macOS/Linux, use `./gradlew` instead of `.\gradlew.bat`.
 
-## Cover / tag writing: how it stays safe
-1. Android shows its standard "allow MyMusic to modify these files?" dialog.
-2. Per file: copy -> back up -> write tags with jaudiotagger -> copy back -> verify -> re-scan MediaStore.
-3. On any error the original is restored from the backup.
+---
 
-Caveats: it really modifies your files (try one song first). Some apps cache artwork or prefer `folder.jpg`;
-rescan that app. MP3, M4A/AAC and FLAC work best; WAV/OGG/Opus may fail (original left untouched).
+## Permissions
 
-## Status
-Built and verified on the Android 14 (API 34) emulator (`MyMusic_API_34`) with dark/light modes, `fontScale = 1.3`, `360dp` narrow phone, large phone, foldable/tablet adaptive grids, and landscape layouts. Before/after UI comparison screenshots live in `screenshots/before/` and `screenshots/after/`.
+| Permission | Purpose |
+|---|---|
+| `READ_MEDIA_AUDIO` | Scan and play local audio files on Android 13+ |
+| `READ_EXTERNAL_STORAGE` (`maxSdkVersion="32"`) | Scan and play local audio files on Android 11–12L |
+| `POST_NOTIFICATIONS` | Show the persistent Media3 playback notification |
+| `FOREGROUND_SERVICE` | Keep audio playing reliably in the background |
+| `FOREGROUND_SERVICE_MEDIA_PLAYBACK` | Declare media playback foreground service type on Android 14+ |
+| `WAKE_LOCK` | Prevent CPU sleep interruption during audio playback |
+| `INTERNET` | Transfer music/playlists directly between phones over local Wi-Fi |
+| `ACCESS_NETWORK_STATE` | Check local network readiness for phone-to-phone transfer |
+| `ACCESS_WIFI_STATE` | Discover local Wi-Fi address when hosting a QR/PIN transfer |
+| `WRITE_SETTINGS` | Optional permission to set a song as the system default ringtone |
 
-## Origin
-Structure and features were inferred from the original APK's manifest, layout/menu names and asset names
-(`musicplayer.musicapps.music.mp3player` v4.6.0). No code, icons, images or strings were copied.
+---
+
+## Project Structure
+
+- `app/src/main/java/com/example/mymusic/` — Core application & playback layer (`MainActivity`, `PlaybackService`, `PlayerViewModel`, `MusicWidgetProvider`, `Song`, `Store`, `EqEngine`, `Lyrics`, `TagWriter`, `Recap`, `Badges`, `TransferEngine`, `RingtoneSetter`)
+- `app/src/main/java/com/example/mymusic/ui/` — Material 3 Compose design system (`Color`, `Type`, `Shape`, `Dimens`, `Theme`, `Components`), navigation & tabs (`Nav`, `Screens`, `Drawer`, `Home`, `Detail`, `QueueSearch`), Now Playing (`NowPlaying`, `NowPlayingStyles`, `NowPlayingMenu`), and feature screens (`Settings`, `AboutScreen`, `Recap`, `Badges`, `Transfer`, `Dialogs`, `StartupIntro`, `Art`)
+- `app/src/main/res/` — Adaptive & monochrome launcher icons, splash screen theme, widget layouts & provider metadata, raw keep rules, and localized strings (`strings.xml`)

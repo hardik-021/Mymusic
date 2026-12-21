@@ -55,10 +55,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
+import com.example.mymusic.PlayerStyle
 import com.example.mymusic.PlayerViewModel
+import com.example.mymusic.R
 
 @Composable
-private fun SettingsGroupCard(
+internal fun SettingsGroupCard(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Surface(
@@ -188,15 +191,13 @@ fun SettingsScreen(vm: PlayerViewModel, nav: (Screen) -> Unit, onBack: (() -> Un
                     },
                 )
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                SettingSwitchRow(
-                    title = "Vinyl player style",
-                    subtitle = if (settings.playerStyle == "vinyl") "Spinning vinyl disc in Now Playing" else "Rounded album cover in Now Playing",
+                val activePlayerStyle = PlayerStyle.fromKey(settings.playerStyle)
+                SettingRow(
+                    title = "Player style",
+                    subtitle = "${activePlayerStyle.label} • Vinyl, Sunset Ring, Frosted Light",
                     icon = Icons.Default.Album,
-                    checked = settings.playerStyle == "vinyl",
-                    onCheckedChange = { vinyl ->
-                        vm.updateSettings { it.copy(playerStyle = if (vinyl) "vinyl" else "cover") }
-                    },
-                )
+                    showChevron = true,
+                ) { nav(Screen.Themes) }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 SettingRow(
                     title = "Themes & backgrounds",
@@ -297,27 +298,14 @@ fun SettingsScreen(vm: PlayerViewModel, nav: (Screen) -> Unit, onBack: (() -> Un
             }
 
             Spacer(Modifier.height(Dimens.Space8))
-            SectionHeader("About")
+            SectionHeader(stringResource(R.string.about_title))
             SettingsGroupCard {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(Dimens.ScreenHorizontal),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Info,
-                        contentDescription = null,
-                        modifier = Modifier.size(Dimens.MediumIconSize),
-                        tint = MaterialTheme.colorScheme.primary,
-                    )
-                    Spacer(Modifier.width(Dimens.Space14))
-                    Text(
-                        text = "MyMusic 1.0 — a personal, ad-free player. Cover art and tags you edit are saved inside your audio files.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+                SettingRow(
+                    title = stringResource(R.string.about_menu_title),
+                    subtitle = stringResource(R.string.about_menu_subtitle),
+                    icon = Icons.Default.Info,
+                    showChevron = true,
+                ) { nav(Screen.About) }
             }
             Spacer(Modifier.height(LocalBottomContentPadding.current))
         }
@@ -457,6 +445,7 @@ fun ThemesScreen(vm: PlayerViewModel, onBack: () -> Unit) {
             Spacer(Modifier.height(Dimens.Space8))
             SectionHeader("Player style")
             SettingsGroupCard {
+                val activeStyle = PlayerStyle.fromKey(settings.playerStyle)
                 Row(
                     Modifier
                         .fillMaxWidth()
@@ -464,24 +453,17 @@ fun ThemesScreen(vm: PlayerViewModel, onBack: () -> Unit) {
                         .padding(Dimens.ScreenHorizontal),
                     horizontalArrangement = Arrangement.spacedBy(Dimens.Space8),
                 ) {
-                    val coverSelected = settings.playerStyle == "cover"
-                    FilterChip(
-                        selected = coverSelected,
-                        onClick = { vm.updateSettings { it.copy(playerStyle = "cover") } },
-                        label = { Text("Cover") },
-                        shape = AppShapes.Pill,
-                        colors = chipColors,
-                        border = FilterChipDefaults.filterChipBorder(enabled = true, selected = coverSelected, borderColor = MaterialTheme.colorScheme.outlineVariant),
-                    )
-                    val vinylSelected = settings.playerStyle == "vinyl"
-                    FilterChip(
-                        selected = vinylSelected,
-                        onClick = { vm.updateSettings { it.copy(playerStyle = "vinyl") } },
-                        label = { Text("Vinyl record") },
-                        shape = AppShapes.Pill,
-                        colors = chipColors,
-                        border = FilterChipDefaults.filterChipBorder(enabled = true, selected = vinylSelected, borderColor = MaterialTheme.colorScheme.outlineVariant),
-                    )
+                    PlayerStyle.entries.forEach { style ->
+                        val selected = activeStyle == style
+                        FilterChip(
+                            selected = selected,
+                            onClick = { vm.updateSettings { it.copy(playerStyle = style.key) } },
+                            label = { Text(style.label) },
+                            shape = AppShapes.Pill,
+                            colors = chipColors,
+                            border = FilterChipDefaults.filterChipBorder(enabled = true, selected = selected, borderColor = MaterialTheme.colorScheme.outlineVariant),
+                        )
+                    }
                 }
             }
 

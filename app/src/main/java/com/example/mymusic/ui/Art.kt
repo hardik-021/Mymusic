@@ -42,6 +42,7 @@ import com.example.mymusic.Song
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.util.concurrent.ConcurrentHashMap
 
 /** Reads the artwork stored INSIDE the audio file (the same art other players see). */
 object ArtLoader {
@@ -236,4 +237,59 @@ fun BlurredArt(song: Song?, version: Int, modifier: Modifier = Modifier) {
     if (b != null) {
         Image(b.asImageBitmap(), null, modifier.blur(Dimens.BlurRadius), contentScale = ContentScale.Crop)
     }
+}
+
+object SongQualityLoader {
+    private val cache = ConcurrentHashMap<Long, String>()
+
+    fun peek(song: Song): String? {
+        cache[song.id]?.let { return it.ifEmpty { null } }
+        val ext = song.displayName.substringAfterLast('.', "").lowercase()
+        if (ext == "flac") {
+            cache[song.id] = "FLAC"
+            return "FLAC"
+        }
+        if (ext == "wav") {
+            cache[song.id] = "WAV"
+            return "WAV"
+        }
+        return null
+    }
+
+    fun load(ctx: Context, song: Song): String? {
+        cache[song.id]?.let { return it.ifEmpty { null } }
+        peek(song)?.let { return it }
+        val r = MediaMetadataRetriever()
+        val label = try {
+            r.setDataSource(ctx, song.uri)
+            val mime = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_MIMETYPE).orEmpty().lowercase()
+            val bitrate = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_BITRATE)?.toIntOrNull() ?: 0
+            when {
+                mime.contains("flac") -> "FLAC"
+                bitrate >= 300_000 -> "320K"
+                bitrate >= 230_000 -> "256K"
+                bitrate >= 175_000 -> "192K"
+                bitrate >= 110_000 -> "128K"
+                else -> ""
+            }
+        } catch (_: Throwable) {
+            ""
+        } finally {
+            runCatching { r.release() }
+        }
+        cache[song.id] = label
+        return label.ifEmpty { null }
+    }
+}
+
+@Composable
+fun rememberSongQuality(song: Song): String? {
+    val ctx = LocalContext.current
+    val state = remember(song.id) { mutableStateOf(SongQualityLoader.peek(song)) }
+    LaunchedEffect(song.id) {
+        if (state.value == null) {
+            state.value = withContext(Dispatchers.IO) { SongQualityLoader.load(ctx, song) }
+        }
+    }
+    return state.value
 }

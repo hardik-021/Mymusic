@@ -128,6 +128,15 @@ fun DialogsHost(vm: PlayerViewModel, dialogs: DialogState, nav: (Screen) -> Unit
             }
         }
     }
+    LaunchedEffect(dialogs.ringtoneTrigger) {
+        val song = dialogs.ringtoneTrigger?.first ?: return@LaunchedEffect
+        if (Settings.System.canWrite(ctx)) {
+            awaitingRingtone = song
+            vm.setAsRingtone(song)
+        } else {
+            dialogs.ringtonePrompt = song
+        }
+    }
 
     // --- song actions bottom sheet ---
     dialogs.menuSong?.let { song ->
@@ -147,12 +156,7 @@ fun DialogsHost(vm: PlayerViewModel, dialogs: DialogState, nav: (Screen) -> Unit
             add(MenuAction(Icons.Default.Image, "Change cover") { dialogs.startCover(song) })
             add(MenuAction(Icons.Default.Edit, "Edit tags") { dialogs.tagEdit = song })
             add(MenuAction(Icons.Default.NotificationsActive, "Set as ringtone") {
-                if (Settings.System.canWrite(ctx)) {
-                    awaitingRingtone = song
-                    vm.setAsRingtone(song)
-                } else {
-                    dialogs.ringtonePrompt = song
-                }
+                dialogs.triggerRingtone(song)
             })
             add(MenuAction(Icons.Default.Info, "Song info") { dialogs.info = song })
             add(MenuAction(Icons.Default.Share, "Share") {
@@ -698,6 +702,7 @@ private fun buildInfo(ctx: android.content.Context, song: Song): List<Pair<Strin
     out += "Title" to song.title
     out += "Artist" to song.artist
     out += "Album" to song.album
+    out += "File name" to song.displayName
     out += "Length" to fmtTime(song.durationMs)
     ctx.contentResolver.query(
         song.uri,
@@ -713,10 +718,21 @@ private fun buildInfo(ctx: android.content.Context, song: Song): List<Pair<Strin
     val r = MediaMetadataRetriever()
     try {
         r.setDataSource(ctx, song.uri)
-        r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_BITRATE)?.toLongOrNull()?.let { out += "Bitrate" to "${it / 1000} kbps" }
-    } catch (e: Exception) {
+        r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_BITRATE)?.toLongOrNull()?.let {
+            if (it > 0) out += "Bitrate" to "${it / 1000} kbps"
+        }
+        if (android.os.Build.VERSION.SDK_INT >= 31) {
+            r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_SAMPLERATE)?.toLongOrNull()?.let {
+                if (it > 0) out += "Sample rate" to "%.1f kHz".format(it / 1000.0)
+            }
+        }
+    } catch (_: Exception) {
     } finally {
         runCatching { r.release() }
+    }
+    if (song.dateAdded > 0L) {
+        val df = java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM)
+        out += "Date added" to df.format(java.util.Date(song.dateAdded * 1000L))
     }
     return out
 }

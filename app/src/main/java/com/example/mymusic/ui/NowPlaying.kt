@@ -1,26 +1,25 @@
 package com.example.mymusic.ui
 
 import android.content.Context
-import android.graphics.Bitmap
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.horizontalScroll
@@ -28,15 +27,17 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -47,21 +48,25 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.Bedtime
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Equalizer
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.Forward10
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Lyrics
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.RepeatOne
+import androidx.compose.material.icons.filled.Replay10
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
@@ -70,8 +75,6 @@ import androidx.compose.material.icons.filled.TimerOff
 import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -81,7 +84,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -90,9 +92,11 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -102,19 +106,18 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -123,15 +126,19 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.Velocity
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.media3.common.Player
-import androidx.palette.graphics.Palette as AndroidPalette
 import com.example.mymusic.EqEngine
 import com.example.mymusic.LyricsStore
+import com.example.mymusic.PlayerStyle
 import com.example.mymusic.PlayerUi
 import com.example.mymusic.PlayerViewModel
 import com.example.mymusic.Settings
@@ -146,7 +153,7 @@ import kotlin.math.roundToInt
 private const val EQ_PREFS = "eq"
 private const val KEY_UI_PRESET = "ui_preset_name"
 
-private fun readUiEqPreset(ctx: Context): String {
+fun readUiEqPreset(ctx: Context): String {
     val saved = ctx.getSharedPreferences(EQ_PREFS, Context.MODE_PRIVATE).getString(KEY_UI_PRESET, null)
     if (!saved.isNullOrBlank()) return saved
     val presets = EqEngine.presets()
@@ -158,39 +165,6 @@ private fun saveUiEqPreset(ctx: Context, label: String) {
 }
 
 @Composable
-private fun rememberArtTintColor(song: Song?, artVersion: Int): Color? {
-    val bmp by rememberArt(song, artVersion, 128)
-    var tint by remember(song?.id, artVersion) { mutableStateOf<Color?>(null) }
-    LaunchedEffect(song?.id, artVersion, bmp) {
-        val b = bmp
-        tint = if (b == null) {
-            null
-        } else {
-            withContext(Dispatchers.Default) {
-                var copied: Bitmap? = null
-                try {
-                    val safe = if (b.config == Bitmap.Config.HARDWARE) {
-                        b.copy(Bitmap.Config.ARGB_8888, false).also { copied = it }
-                    } else {
-                        b
-                    }
-                    if (safe == null) {
-                        null
-                    } else {
-                        val p = AndroidPalette.from(safe).generate()
-                        val swatch = p.vibrantSwatch ?: p.darkVibrantSwatch ?: p.mutedSwatch ?: p.dominantSwatch
-                        swatch?.rgb?.let { Color(it) }
-                    }
-                } finally {
-                    copied?.recycle()
-                }
-            }
-        }
-    }
-    return tint
-}
-
-@Composable
 fun NowPlaying(
     song: Song,
     ui: PlayerUi,
@@ -199,21 +173,39 @@ fun NowPlaying(
     vm: PlayerViewModel,
     dialogs: DialogState,
     onQueue: () -> Unit,
+    onGoToAlbum: (Long) -> Unit,
+    onHideSong: (Song) -> Unit,
+    onOpenSettings: () -> Unit,
     onClose: () -> Unit,
 ) {
     val ctx = LocalContext.current
+    val view = LocalView.current
+    DisposableEffect(view, settings.keepScreenOn) {
+        view.keepScreenOn = settings.keepScreenOn
+        onDispose { view.keepScreenOn = false }
+    }
+
     val sleep by vm.sleepRemaining.collectAsState()
     val favs by vm.favorites.collectAsState()
     var pos by remember { mutableLongStateOf(0L) }
     var dragging by remember { mutableStateOf(false) }
     var drag by remember { mutableFloatStateOf(0f) }
     var showLyrics by rememberSaveable { mutableStateOf(false) }
+    var showThemePicker by rememberSaveable { mutableStateOf(false) }
+    var showMoreSheet by rememberSaveable { mutableStateOf(false) }
     var showEq by rememberSaveable { mutableStateOf(false) }
     var showSleep by rememberSaveable { mutableStateOf(false) }
     var showSpeed by rememberSaveable { mutableStateOf(false) }
-    var showOverflow by remember { mutableStateOf(false) }
     var eqEnabled by remember { mutableStateOf(EqEngine.enabled) }
     var eqPreset by remember { mutableStateOf(readUiEqPreset(ctx)) }
+
+    LaunchedEffect(showEq, showMoreSheet, song.id, ui.isPlaying) {
+        eqEnabled = EqEngine.enabled
+        eqPreset = readUiEqPreset(ctx)
+    }
+
+    val style = PlayerStyle.fromKey(settings.playerStyle)
+    val isLightStyle = style == PlayerStyle.LIGHT
 
     val scope = rememberCoroutineScope()
     val offsetY = remember { Animatable(0f) }
@@ -224,13 +216,8 @@ fun NowPlaying(
     LaunchedEffect(song.id) {
         while (true) {
             if (!dragging) pos = vm.positionMs()
-            delay(400)
+            delay(350)
         }
-    }
-
-    LaunchedEffect(showEq, song.id, ui.isPlaying) {
-        eqEnabled = EqEngine.enabled
-        eqPreset = readUiEqPreset(ctx)
     }
 
     val dismissNestedScroll = remember(dismissThresholdPx) {
@@ -269,39 +256,30 @@ fun NowPlaying(
         }
     }
 
-    val darkTheme = isDarkPalette(settings)
     val bgImage by rememberCustomBg(settings.bgVersion)
     val hasCustomBg = settings.playerBg == "image" && bgImage != null
-    val artTint = rememberArtTintColor(song, artVersion)
-    val baseBg = MaterialTheme.colorScheme.background
-    val tintFraction = if (darkTheme) Dimens.PaletteTintDarkFraction else Dimens.PaletteTintLightFraction
-    val tintedTarget = if (artTint != null) lerp(baseBg, artTint, tintFraction) else baseBg
-    val surfaceBg by animateColorAsState(
-        targetValue = if (hasCustomBg) AppColors.DarkBackground else tintedTarget,
-        animationSpec = tween(durationMillis = 400),
-        label = "nowPlayingBg",
-    )
-
-    val accent = MaterialTheme.colorScheme.primary
-    val baseContent = if (hasCustomBg) AppColors.OnOverlay else MaterialTheme.colorScheme.onSurface
-    val secondaryContent = if (hasCustomBg) AppColors.DarkTextSecondary else MaterialTheme.colorScheme.onSurfaceVariant
+    val effectiveDark = !isLightStyle || hasCustomBg
+    val baseContent = if (effectiveDark) Color.White else AppColors.LightPlayerText
+    val secondaryContent = baseContent.copy(alpha = 0.65f)
+    val accent = if (effectiveDark) AppColors.DarkTurquoisePrimary else AppColors.LightTurquoisePrimary
 
     val cfg = LocalConfiguration.current
     val isLandscape = cfg.screenWidthDp > cfg.screenHeightDp
-    val isCompactHeight = cfg.screenHeightDp < 680 || isLandscape
+    val isCompactHeight = cfg.screenHeightDp < 700 || isLandscape
 
     Surface(
         modifier = Modifier
             .fillMaxSize()
             .offset { IntOffset(0, offsetY.value.roundToInt()) },
-        color = surfaceBg,
+        color = Color.Transparent,
     ) {
         var lastVerticalDy by remember { mutableFloatStateOf(0f) }
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .nestedScroll(dismissNestedScroll)
-                .pointerInput(dismissThresholdPx) {
+                .pointerInput(dismissThresholdPx, showThemePicker) {
+                    if (showThemePicker) return@pointerInput
                     detectVerticalDragGestures(
                         onDragStart = { lastVerticalDy = 0f },
                         onDragEnd = {
@@ -324,17 +302,30 @@ fun NowPlaying(
                     )
                 },
         ) {
-            if (hasCustomBg) {
-                bgImage?.let {
-                    Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            // Animated style backdrop crossfade
+            AnimatedContent(
+                targetState = style to hasCustomBg,
+                transitionSpec = { fadeIn(tween(260)) togetherWith fadeOut(tween(220)) },
+                label = "playerStyleBg",
+            ) { (targetStyle, customBg) ->
+                if (customBg && bgImage != null) {
+                    Box(Modifier.fillMaxSize()) {
+                        Image(bgImage!!.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                        Box(
+                            Modifier
+                                .fillMaxSize()
+                                .background(
+                                    AppColors.Scrim.copy(
+                                        alpha = settings.dim.coerceIn(Dimens.MinBackdropDim, Dimens.MaxBackdropDim),
+                                    ),
+                                ),
+                        )
+                    }
+                } else {
                     Box(
                         Modifier
                             .fillMaxSize()
-                            .background(
-                                AppColors.Scrim.copy(
-                                    alpha = settings.dim.coerceIn(Dimens.MinBackdropDim, Dimens.MaxBackdropDim),
-                                ),
-                            ),
+                            .background(playerStyleBackgroundBrush(targetStyle)),
                     )
                 }
             }
@@ -349,18 +340,16 @@ fun NowPlaying(
                 ) {
                     NowPlayingTopBar(
                         handleColor = baseContent.copy(alpha = Dimens.AlphaDragHandle),
-                        showOverflow = showOverflow,
-                        speed = ui.speed,
+                        baseContent = baseContent,
+                        showLyrics = showLyrics,
+                        onSelectLyrics = { showLyrics = it },
                         onClose = onClose,
-                        onToggleOverflow = { showOverflow = it },
-                        onSpeed = { showOverflow = false; showSpeed = true },
-                        onSetCover = { showOverflow = false; dialogs.startCover(song) },
-                        onMore = { showOverflow = false; dialogs.more(song) },
+                        onOpenThemePicker = { showThemePicker = true },
+                        onMore = { showMoreSheet = true },
                     )
 
                     val dur = maxOf(ui.durationMs, 1L)
                     val shownPos = if (dragging) drag.toLong() else pos.coerceAtMost(ui.durationMs.coerceAtLeast(0L))
-                    val remainingMs = (ui.durationMs - shownPos).coerceAtLeast(0L)
 
                     if (isLandscape) {
                         Row(
@@ -375,83 +364,93 @@ fun NowPlaying(
                                 song = song,
                                 artVersion = artVersion,
                                 isPlaying = ui.isPlaying,
-                                playerStyle = settings.playerStyle,
+                                style = style,
                                 showLyrics = showLyrics,
-                                posMs = pos,
+                                posMs = shownPos,
+                                durationMs = dur,
+                                queue = ui.queue,
+                                currentIndex = ui.index,
                                 accent = accent,
+                                lightSurface = !effectiveDark,
                                 swipeThresholdPx = artSwipeThresholdPx,
                                 onNext = vm::next,
                                 onPrev = vm::prev,
+                                onSeek = { target ->
+                                    vm.seekTo(target)
+                                    pos = target
+                                },
+                                onJumpQueue = vm::playQueueIndex,
                                 modifier = Modifier
-                                    .weight(0.44f)
+                                    .weight(0.46f)
                                     .fillMaxHeight()
                                     .padding(vertical = Dimens.Space4),
                             )
 
                             Column(
                                 modifier = Modifier
-                                    .weight(0.56f)
+                                    .weight(0.54f)
                                     .fillMaxHeight()
                                     .verticalScroll(rememberScrollState()),
-                                verticalArrangement = Arrangement.spacedBy(Dimens.Space6, Alignment.CenterVertically),
+                                verticalArrangement = Arrangement.spacedBy(Dimens.Space8, Alignment.CenterVertically),
+                                horizontalAlignment = Alignment.CenterHorizontally,
                             ) {
-                                NowPlayingTrackHeader(
-                                    song = song,
+                                NowPlayingTitleAndArtist(song, baseContent, secondaryContent)
+                                NowPlayingActionIconRow(
                                     isFavorite = song.id in favs,
+                                    sleepRemaining = sleep,
                                     accent = accent,
                                     baseContent = baseContent,
                                     secondaryContent = secondaryContent,
                                     onToggleFavorite = { vm.toggleFavorite(song.id) },
                                     onAddToPlaylist = { dialogs.addTo = listOf(song) },
+                                    onEqualizer = { showEq = true },
+                                    onSleep = { showSleep = true },
+                                    onQueue = onQueue,
                                 )
-                                NowPlayingSeekBar(
-                                    value = if (dragging) drag else pos.coerceAtMost(dur).toFloat(),
-                                    durationFloat = dur.toFloat(),
-                                    elapsedLabel = fmtTime(shownPos),
-                                    totalLabel = fmtTime(ui.durationMs.coerceAtLeast(0L)),
-                                    dragging = dragging,
-                                    accent = accent,
-                                    secondaryContent = secondaryContent,
-                                    onValueChange = { dragging = true; drag = it },
-                                    onValueChangeFinished = {
-                                        vm.seekTo(drag.toLong())
-                                        pos = drag.toLong()
-                                        dragging = false
-                                    },
-                                )
-                                NowPlayingPrimaryControls(
+                                if (style == PlayerStyle.RING) {
+                                    SunsetQueueStrip(
+                                        queue = ui.queue,
+                                        currentIndex = ui.index,
+                                        artVersion = artVersion,
+                                        onJump = vm::playQueueIndex,
+                                    )
+                                } else {
+                                    NowPlayingScrubRow(
+                                        value = if (dragging) drag else pos.coerceAtMost(dur).toFloat(),
+                                        durationFloat = dur.toFloat(),
+                                        elapsedLabel = fmtTime(shownPos),
+                                        totalLabel = fmtTime(ui.durationMs.coerceAtLeast(0L)),
+                                        dragging = dragging,
+                                        style = style,
+                                        accent = accent,
+                                        baseContent = baseContent,
+                                        secondaryContent = secondaryContent,
+                                        onStep = { deltaMs ->
+                                            val target = (shownPos + deltaMs).coerceIn(0L, ui.durationMs.coerceAtLeast(0L))
+                                            vm.seekTo(target)
+                                            pos = target
+                                        },
+                                        onValueChange = { dragging = true; drag = it },
+                                        onValueChangeFinished = {
+                                            vm.seekTo(drag.toLong())
+                                            pos = drag.toLong()
+                                            dragging = false
+                                        },
+                                    )
+                                }
+                                NowPlayingTransportRow(
                                     isPlaying = ui.isPlaying,
-                                    compact = true,
-                                    accent = accent,
-                                    onPrev = vm::prev,
-                                    onTogglePlay = vm::togglePlay,
-                                    onNext = vm::next,
-                                )
-                                NowPlayingSecondaryRow(
                                     shuffle = ui.shuffle,
                                     repeat = ui.repeat,
-                                    sleepRemaining = sleep,
-                                    showLyrics = showLyrics,
+                                    style = style,
                                     accent = accent,
                                     baseContent = baseContent,
                                     secondaryContent = secondaryContent,
                                     onToggleShuffle = vm::toggleShuffle,
+                                    onPrev = vm::prev,
+                                    onTogglePlay = vm::togglePlay,
+                                    onNext = vm::next,
                                     onCycleRepeat = vm::cycleRepeat,
-                                    onSleep = { showSleep = true },
-                                    onQueue = onQueue,
-                                    onToggleLyrics = { showLyrics = !showLyrics },
-                                )
-                                EqualizerPill(
-                                    presetName = eqPreset,
-                                    enabled = eqEnabled,
-                                    accent = accent,
-                                    baseContent = baseContent,
-                                    secondaryContent = secondaryContent,
-                                    onOpen = { showEq = true },
-                                    onToggle = { next ->
-                                        eqEnabled = next
-                                        EqEngine.enable(next)
-                                    },
                                 )
                             }
                         }
@@ -460,20 +459,29 @@ fun NowPlaying(
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxWidth()
-                                .padding(bottom = Dimens.Space10),
+                                .padding(bottom = Dimens.Space14),
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
                             NowPlayingMediaSlot(
                                 song = song,
                                 artVersion = artVersion,
                                 isPlaying = ui.isPlaying,
-                                playerStyle = settings.playerStyle,
+                                style = style,
                                 showLyrics = showLyrics,
-                                posMs = pos,
+                                posMs = shownPos,
+                                durationMs = dur,
+                                queue = ui.queue,
+                                currentIndex = ui.index,
                                 accent = accent,
+                                lightSurface = !effectiveDark,
                                 swipeThresholdPx = artSwipeThresholdPx,
                                 onNext = vm::next,
                                 onPrev = vm::prev,
+                                onSeek = { target ->
+                                    vm.seekTo(target)
+                                    pos = target
+                                },
+                                onJumpQueue = vm::playQueueIndex,
                                 modifier = Modifier
                                     .weight(1f)
                                     .fillMaxWidth()
@@ -485,70 +493,88 @@ fun NowPlaying(
                                     .fillMaxWidth()
                                     .padding(horizontal = Dimens.PlayerHorizontal),
                                 horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(if (isCompactHeight) Dimens.Space4 else Dimens.Space8),
+                                verticalArrangement = Arrangement.spacedBy(if (isCompactHeight) Dimens.Space8 else Dimens.Space12),
                             ) {
-                                NowPlayingTrackHeader(
-                                    song = song,
+                                NowPlayingTitleAndArtist(song, baseContent, secondaryContent)
+                                NowPlayingActionIconRow(
                                     isFavorite = song.id in favs,
+                                    sleepRemaining = sleep,
                                     accent = accent,
                                     baseContent = baseContent,
                                     secondaryContent = secondaryContent,
                                     onToggleFavorite = { vm.toggleFavorite(song.id) },
                                     onAddToPlaylist = { dialogs.addTo = listOf(song) },
+                                    onEqualizer = { showEq = true },
+                                    onSleep = { showSleep = true },
+                                    onQueue = onQueue,
                                 )
-                                NowPlayingSeekBar(
-                                    value = if (dragging) drag else pos.coerceAtMost(dur).toFloat(),
-                                    durationFloat = dur.toFloat(),
-                                    elapsedLabel = fmtTime(shownPos),
-                                    totalLabel = fmtTime(ui.durationMs.coerceAtLeast(0L)),
-                                    dragging = dragging,
-                                    accent = accent,
-                                    secondaryContent = secondaryContent,
-                                    onValueChange = { dragging = true; drag = it },
-                                    onValueChangeFinished = {
-                                        vm.seekTo(drag.toLong())
-                                        pos = drag.toLong()
-                                        dragging = false
-                                    },
-                                )
-                                NowPlayingPrimaryControls(
+                                if (style == PlayerStyle.RING) {
+                                    SunsetQueueStrip(
+                                        queue = ui.queue,
+                                        currentIndex = ui.index,
+                                        artVersion = artVersion,
+                                        onJump = vm::playQueueIndex,
+                                    )
+                                } else {
+                                    NowPlayingScrubRow(
+                                        value = if (dragging) drag else pos.coerceAtMost(dur).toFloat(),
+                                        durationFloat = dur.toFloat(),
+                                        elapsedLabel = fmtTime(shownPos),
+                                        totalLabel = fmtTime(ui.durationMs.coerceAtLeast(0L)),
+                                        dragging = dragging,
+                                        style = style,
+                                        accent = accent,
+                                        baseContent = baseContent,
+                                        secondaryContent = secondaryContent,
+                                        onStep = { deltaMs ->
+                                            val target = (shownPos + deltaMs).coerceIn(0L, ui.durationMs.coerceAtLeast(0L))
+                                            vm.seekTo(target)
+                                            pos = target
+                                        },
+                                        onValueChange = { dragging = true; drag = it },
+                                        onValueChangeFinished = {
+                                            vm.seekTo(drag.toLong())
+                                            pos = drag.toLong()
+                                            dragging = false
+                                        },
+                                    )
+                                }
+                                NowPlayingTransportRow(
                                     isPlaying = ui.isPlaying,
-                                    compact = isCompactHeight,
-                                    accent = accent,
-                                    onPrev = vm::prev,
-                                    onTogglePlay = vm::togglePlay,
-                                    onNext = vm::next,
-                                )
-                                NowPlayingSecondaryRow(
                                     shuffle = ui.shuffle,
                                     repeat = ui.repeat,
-                                    sleepRemaining = sleep,
-                                    showLyrics = showLyrics,
+                                    style = style,
                                     accent = accent,
                                     baseContent = baseContent,
                                     secondaryContent = secondaryContent,
                                     onToggleShuffle = vm::toggleShuffle,
+                                    onPrev = vm::prev,
+                                    onTogglePlay = vm::togglePlay,
+                                    onNext = vm::next,
                                     onCycleRepeat = vm::cycleRepeat,
-                                    onSleep = { showSleep = true },
-                                    onQueue = onQueue,
-                                    onToggleLyrics = { showLyrics = !showLyrics },
-                                )
-                                EqualizerPill(
-                                    presetName = eqPreset,
-                                    enabled = eqEnabled,
-                                    accent = accent,
-                                    baseContent = baseContent,
-                                    secondaryContent = secondaryContent,
-                                    onOpen = { showEq = true },
-                                    onToggle = { next ->
-                                        eqEnabled = next
-                                        EqEngine.enable(next)
-                                    },
                                 )
                             }
                         }
                     }
                 }
+            }
+
+            AnimatedVisibility(
+                visible = showThemePicker,
+                enter = fadeIn(tween(240)),
+                exit = fadeOut(tween(200)),
+            ) {
+                NowPlayingThemePickerOverlay(
+                    song = song,
+                    artVersion = artVersion,
+                    initialStyle = style,
+                    onDismiss = { showThemePicker = false },
+                    onApply = { picked ->
+                        vm.updateSettings { it.copy(playerStyle = picked.key) }
+                        showThemePicker = false
+                        vm.notify("Player theme: ${picked.label}")
+                    },
+                )
             }
         }
     }
@@ -569,7 +595,6 @@ fun NowPlaying(
             },
         )
     }
-    if (showSpeed) SpeedDialog(ui.speed, vm::setSpeed) { showSpeed = false }
     if (showSleep) {
         SleepTimerSheet(
             sleepRemainingMs = sleep,
@@ -577,17 +602,44 @@ fun NowPlaying(
             onDismiss = { showSleep = false },
         )
     }
+    if (showSpeed) {
+        SpeedDialog(current = ui.speed, onSet = vm::setSpeed, onDismiss = { showSpeed = false })
+    }
+    if (showMoreSheet) {
+        NowPlayingMoreSheet(
+            song = song,
+            artVersion = artVersion,
+            speed = ui.speed,
+            sleepRemainingMs = sleep,
+            settings = settings,
+            eqPreset = eqPreset,
+            eqEnabled = eqEnabled,
+            vm = vm,
+            dialogs = dialogs,
+            onRestart = {
+                vm.seekTo(0L)
+                pos = 0L
+                vm.notify("Restarted at 0:00")
+            },
+            onOpenEqualizer = { showEq = true },
+            onOpenSleepTimer = { showSleep = true },
+            onOpenSpeed = { showSpeed = true },
+            onGoToAlbum = onGoToAlbum,
+            onHideSong = onHideSong,
+            onOpenSettings = onOpenSettings,
+            onDismiss = { showMoreSheet = false },
+        )
+    }
 }
 
 @Composable
 private fun NowPlayingTopBar(
     handleColor: Color,
-    showOverflow: Boolean,
-    speed: Float,
+    baseContent: Color,
+    showLyrics: Boolean,
+    onSelectLyrics: (Boolean) -> Unit,
     onClose: () -> Unit,
-    onToggleOverflow: (Boolean) -> Unit,
-    onSpeed: () -> Unit,
-    onSetCover: () -> Unit,
+    onOpenThemePicker: () -> Unit,
     onMore: () -> Unit,
 ) {
     Column(
@@ -603,33 +655,93 @@ private fun NowPlayingTopBar(
                 .clip(AppShapes.Pill)
                 .background(handleColor),
         )
-        Row(
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(Dimens.NowPlayingTopBarHeight),
-            verticalAlignment = Alignment.CenterVertically,
+                .height(64.dp),
         ) {
-            IconButton(onClick = onClose) { Icon(Icons.Default.KeyboardArrowDown, "Close") }
-            Text(
-                text = "Now Playing",
-                modifier = Modifier.weight(1f),
-                textAlign = TextAlign.Center,
-                style = MaterialTheme.typography.titleSmall,
-            )
-            Box {
-                IconButton(onClick = { onToggleOverflow(true) }) { Icon(Icons.Default.MoreVert, "More") }
-                DropdownMenu(expanded = showOverflow, onDismissRequest = { onToggleOverflow(false) }) {
-                    DropdownMenuItem(
-                        text = { Text("Playback speed (${"%.2f".format(speed)}×)") },
-                        onClick = onSpeed,
+            IconButton(
+                onClick = onClose,
+                modifier = Modifier
+                    .align(Alignment.CenterStart)
+                    .size(48.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Default.KeyboardArrowDown,
+                    contentDescription = "Collapse Now Playing",
+                    tint = baseContent,
+                    modifier = Modifier.size(28.dp),
+                )
+            }
+
+            Row(
+                modifier = Modifier.align(Alignment.Center),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .heightIn(min = Dimens.SliderTouchHeight)
+                        .clip(AppShapes.Pill)
+                        .clickable { onSelectLyrics(false) }
+                        .padding(horizontal = 4.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = "Song",
+                        maxLines = 1,
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontSize = if (!showLyrics) 20.sp else 18.sp,
+                            fontWeight = if (!showLyrics) FontWeight.SemiBold else FontWeight.Medium,
+                        ),
+                        color = if (!showLyrics) baseContent else baseContent.copy(alpha = 0.60f),
                     )
-                    DropdownMenuItem(
-                        text = { Text("Set cover (saved in the file)") },
-                        onClick = onSetCover,
+                }
+                Box(
+                    Modifier
+                        .width(1.dp)
+                        .height(20.dp)
+                        .background(baseContent.copy(alpha = 0.35f)),
+                )
+                Box(
+                    modifier = Modifier
+                        .heightIn(min = Dimens.SliderTouchHeight)
+                        .clip(AppShapes.Pill)
+                        .clickable { onSelectLyrics(true) }
+                        .padding(horizontal = 4.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = "Lyrics",
+                        maxLines = 1,
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontSize = if (showLyrics) 20.sp else 18.sp,
+                            fontWeight = if (showLyrics) FontWeight.SemiBold else FontWeight.Medium,
+                        ),
+                        color = if (showLyrics) baseContent else baseContent.copy(alpha = 0.60f),
                     )
-                    DropdownMenuItem(
-                        text = { Text("More song options") },
-                        onClick = onMore,
+                }
+            }
+
+            Row(
+                modifier = Modifier.align(Alignment.CenterEnd),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconButton(
+                    onClick = onOpenThemePicker,
+                    modifier = Modifier.size(48.dp),
+                ) {
+                    ShirtThemeIcon(tint = baseContent, modifier = Modifier.size(28.dp))
+                }
+                IconButton(
+                    onClick = onMore,
+                    modifier = Modifier.size(48.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.MoreVert,
+                        contentDescription = "More options",
+                        tint = baseContent,
+                        modifier = Modifier.size(28.dp),
                     )
                 }
             }
@@ -642,13 +754,19 @@ private fun NowPlayingMediaSlot(
     song: Song,
     artVersion: Int,
     isPlaying: Boolean,
-    playerStyle: String,
+    style: PlayerStyle,
     showLyrics: Boolean,
     posMs: Long,
+    durationMs: Long,
+    queue: List<Song>,
+    currentIndex: Int,
     accent: Color,
+    lightSurface: Boolean,
     swipeThresholdPx: Float,
     onNext: () -> Unit,
     onPrev: () -> Unit,
+    onSeek: (Long) -> Unit,
+    onJumpQueue: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val scope = rememberCoroutineScope()
@@ -659,67 +777,92 @@ private fun NowPlayingMediaSlot(
         modifier = modifier,
         contentAlignment = Alignment.Center,
     ) {
-        if (showLyrics) {
-            LyricsPane(song, posMs, accent, Modifier.fillMaxSize())
-        } else {
-            val side = minOf(maxWidth, maxHeight)
-            Box(
-                modifier = Modifier
-                    .size(side)
-                    .graphicsLayer {
-                        val dx = artOffsetX.value
-                        translationX = dx
-                        val progress = (abs(dx) / swipeThresholdPx).coerceIn(0f, 1f)
-                        val s = 1f - progress * 0.05f
-                        scaleX = s
-                        scaleY = s
-                        alpha = 1f - progress * 0.18f
-                    }
-                    .pointerInput(swipeThresholdPx) {
-                        detectHorizontalDragGestures(
-                            onDragStart = { lastHorizontalDx = 0f },
-                            onDragEnd = {
-                                val dx = artOffsetX.value
-                                when {
-                                    dx <= -swipeThresholdPx || lastHorizontalDx < -18f -> onNext()
-                                    dx >= swipeThresholdPx || lastHorizontalDx > 18f -> onPrev()
-                                }
-                                scope.launch {
-                                    artOffsetX.animateTo(0f, spring(stiffness = Spring.StiffnessMedium))
-                                }
-                            },
-                            onDragCancel = {
-                                scope.launch {
-                                    artOffsetX.animateTo(0f, spring(stiffness = Spring.StiffnessMedium))
-                                }
-                            },
-                            onHorizontalDrag = { change, dragAmount ->
-                                change.consume()
-                                lastHorizontalDx = dragAmount
-                                scope.launch {
-                                    artOffsetX.snapTo(artOffsetX.value + dragAmount)
-                                }
-                            },
-                        )
-                    },
-                contentAlignment = Alignment.Center,
-            ) {
-                AnimatedContent(
-                    targetState = song.id to playerStyle,
-                    transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(160)) },
-                    label = "artTransition",
-                ) { (_, style) ->
-                    if (style == "vinyl") {
-                        VinylPlayer(song, artVersion, isPlaying, Modifier.fillMaxSize())
-                    } else {
-                        AlbumArt(
-                            song = song,
-                            version = artVersion,
-                            px = 900,
-                            modifier = Modifier.fillMaxSize(),
-                            corner = Dimens.CornerLarge,
-                            placeholderIconSize = Dimens.ArtPlaceholderLargeIcon,
-                        )
+        AnimatedContent(
+            targetState = showLyrics,
+            transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(180)) },
+            label = "songOrLyrics",
+        ) { lyricsActive ->
+            if (lyricsActive) {
+                LyricsPane(song, posMs, accent, lightSurface, Modifier.fillMaxSize())
+            } else {
+                val screenWidth = LocalConfiguration.current.screenWidthDp.dp
+                val artSide = computePlayerArtSide(
+                    screenWidth = screenWidth,
+                    availableHeightForArt = maxHeight,
+                    maxSlotWidth = maxWidth,
+                )
+                val swipeModifier = if (style == PlayerStyle.RING) {
+                    Modifier
+                } else {
+                    Modifier
+                        .graphicsLayer {
+                            val dx = artOffsetX.value
+                            translationX = dx
+                            val progress = (abs(dx) / swipeThresholdPx).coerceIn(0f, 1f)
+                            val s = 1f - progress * 0.05f
+                            scaleX = s
+                            scaleY = s
+                            alpha = 1f - progress * 0.18f
+                        }
+                        .pointerInput(swipeThresholdPx) {
+                            detectHorizontalDragGestures(
+                                onDragStart = { lastHorizontalDx = 0f },
+                                onDragEnd = {
+                                    val dx = artOffsetX.value
+                                    when {
+                                        dx <= -swipeThresholdPx || lastHorizontalDx < -18f -> onNext()
+                                        dx >= swipeThresholdPx || lastHorizontalDx > 18f -> onPrev()
+                                    }
+                                    scope.launch {
+                                        artOffsetX.animateTo(0f, spring(stiffness = Spring.StiffnessMedium))
+                                    }
+                                },
+                                onDragCancel = {
+                                    scope.launch {
+                                        artOffsetX.animateTo(0f, spring(stiffness = Spring.StiffnessMedium))
+                                    }
+                                },
+                                onHorizontalDrag = { change, dragAmount ->
+                                    change.consume()
+                                    lastHorizontalDx = dragAmount
+                                    scope.launch {
+                                        artOffsetX.snapTo(artOffsetX.value + dragAmount)
+                                    }
+                                },
+                            )
+                        }
+                }
+
+                Box(
+                    modifier = Modifier.fillMaxSize().then(swipeModifier),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    AnimatedContent(
+                        targetState = style,
+                        transitionSpec = { fadeIn(tween(260)) togetherWith fadeOut(tween(200)) },
+                        label = "playerVisualStyle",
+                    ) { targetStyle ->
+                        when (targetStyle) {
+                            PlayerStyle.VINYL -> VinylClassicVisual(
+                                song = song,
+                                artVersion = artVersion,
+                                playing = isPlaying,
+                                artSide = artSide,
+                            )
+                            PlayerStyle.RING -> SunsetRingVisual(
+                                song = song,
+                                artVersion = artVersion,
+                                posMs = posMs,
+                                durationMs = durationMs,
+                                artSide = artSide,
+                                onSeek = onSeek,
+                            )
+                            PlayerStyle.LIGHT -> FrostedLightVisual(
+                                song = song,
+                                artVersion = artVersion,
+                                artSide = artSide,
+                            )
+                        }
                     }
                 }
             }
@@ -727,126 +870,216 @@ private fun NowPlayingMediaSlot(
     }
 }
 
+private fun Modifier.horizontalEdgeFade(fadeWidth: Dp = 24.dp): Modifier =
+    graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+        .drawWithContent {
+            drawContent()
+            if (size.width <= 0f) return@drawWithContent
+            val fadePx = fadeWidth.toPx().coerceAtMost(size.width / 2f)
+            val leftFraction = (fadePx / size.width).coerceIn(0f, 0.5f)
+            val rightFraction = (1f - leftFraction).coerceIn(0.5f, 1f)
+            drawRect(
+                brush = Brush.horizontalGradient(
+                    0f to Color.Transparent,
+                    leftFraction to Color.Black,
+                    rightFraction to Color.Black,
+                    1f to Color.Transparent,
+                ),
+                size = Size(size.width, size.height),
+                blendMode = BlendMode.DstIn,
+            )
+        }
+
 @Composable
-private fun NowPlayingTrackHeader(
+private fun MarqueeEdgeText(
+    text: String,
+    style: androidx.compose.ui.text.TextStyle,
+    color: Color,
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalEdgeFade(24.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = text,
+            style = style,
+            color = color,
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+            modifier = Modifier.basicMarquee(iterations = Int.MAX_VALUE),
+        )
+    }
+}
+
+@Composable
+private fun NowPlayingTitleAndArtist(
     song: Song,
+    baseContent: Color,
+    secondaryContent: Color,
+) {
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        key(song.id) {
+            MarqueeEdgeText(
+                text = song.title,
+                style = MaterialTheme.typography.titleLarge.copy(
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.Bold,
+                ),
+                color = baseContent,
+            )
+            Spacer(Modifier.height(Dimens.Space4))
+            MarqueeEdgeText(
+                text = song.displayArtist(),
+                style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
+                color = secondaryContent,
+            )
+        }
+    }
+}
+
+@Composable
+private fun NowPlayingActionIconRow(
     isFavorite: Boolean,
+    sleepRemaining: Long?,
     accent: Color,
     baseContent: Color,
     secondaryContent: Color,
     onToggleFavorite: () -> Unit,
     onAddToPlaylist: () -> Unit,
+    onEqualizer: () -> Unit,
+    onSleep: () -> Unit,
+    onQueue: () -> Unit,
 ) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f).padding(end = Dimens.Space8)) {
-            Text(
-                text = song.title,
-                style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
-                maxLines = 1,
-                modifier = Modifier.basicMarquee(iterations = Int.MAX_VALUE),
-            )
-            Text(
-                text = song.artist,
-                style = MaterialTheme.typography.bodyMedium,
-                color = secondaryContent,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceEvenly,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         IconButton(onClick = onToggleFavorite) {
-            if (isFavorite) Icon(Icons.Default.Favorite, "Unfavorite", tint = accent)
-            else Icon(Icons.Default.FavoriteBorder, "Favorite", tint = baseContent)
+            Icon(
+                imageVector = if (isFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                contentDescription = if (isFavorite) "Remove from favorites" else "Add to favorites",
+                tint = if (isFavorite) AppColors.FavoriteHeart else baseContent.copy(alpha = 0.85f),
+            )
         }
         IconButton(onClick = onAddToPlaylist) {
-            Icon(Icons.AutoMirrored.Filled.PlaylistAdd, "Add to playlist", tint = baseContent)
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.PlaylistAdd,
+                contentDescription = "Add to playlist",
+                tint = baseContent.copy(alpha = 0.85f),
+            )
+        }
+        IconButton(onClick = onEqualizer) {
+            Icon(
+                imageVector = Icons.Default.Equalizer,
+                contentDescription = "Equalizer",
+                tint = if (EqEngine.enabled) accent else baseContent.copy(alpha = 0.85f),
+            )
+        }
+        IconButton(onClick = onSleep) {
+            Icon(
+                imageVector = Icons.Default.Bedtime,
+                contentDescription = if (sleepRemaining != null) "Sleep timer (${fmtTime(sleepRemaining)})" else "Sleep timer",
+                tint = if (sleepRemaining != null) accent else baseContent.copy(alpha = 0.85f),
+            )
+        }
+        IconButton(onClick = onQueue) {
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.QueueMusic,
+                contentDescription = "Queue",
+                tint = baseContent.copy(alpha = 0.85f),
+            )
         }
     }
 }
 
 @Composable
-private fun NowPlayingSeekBar(
+private fun NowPlayingScrubRow(
     value: Float,
     durationFloat: Float,
     elapsedLabel: String,
     totalLabel: String,
     dragging: Boolean,
+    style: PlayerStyle,
     accent: Color,
+    baseContent: Color,
     secondaryContent: Color,
+    onStep: (Long) -> Unit,
     onValueChange: (Float) -> Unit,
     onValueChangeFinished: () -> Unit,
 ) {
-    TimeScrubber(
-        value = value,
-        durationFloat = durationFloat,
-        elapsedLabel = elapsedLabel,
-        totalLabel = totalLabel,
-        dragging = dragging,
-        accentColor = accent,
-        trackColor = secondaryContent,
-        onValueChange = onValueChange,
-        onValueChangeFinished = onValueChangeFinished,
-        modifier = Modifier.fillMaxWidth(),
-    )
-}
+    val isLight = style == PlayerStyle.LIGHT
+    val trackAccent = if (isLight) AppColors.LightPlayerText else accent
+    val pillBg = if (isLight) AppColors.LightPlayerText else AppColors.ScrubberPillBackground
+    val pillFg = if (isLight) Color.White else AppColors.ScrubberPillContent
 
-@Composable
-private fun NowPlayingPrimaryControls(
-    isPlaying: Boolean,
-    compact: Boolean,
-    accent: Color,
-    onPrev: () -> Unit,
-    onTogglePlay: () -> Unit,
-    onNext: () -> Unit,
-) {
     Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(Dimens.Space24, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Dimens.Space6),
     ) {
-        IconButton(onClick = onPrev) {
-            Icon(Icons.Default.SkipPrevious, "Previous", Modifier.size(Dimens.SkipButtonIcon))
+        IconButton(onClick = { onStep(-10_000L) }) {
+            Icon(Icons.Default.Replay10, "Rewind 10 seconds", tint = baseContent.copy(alpha = 0.90f))
         }
-        Box(
-            modifier = Modifier
-                .clip(AppShapes.Pill)
-                .background(accent.copy(alpha = Dimens.PlayRingFillAlpha))
-                .border(Dimens.BorderHairline, accent.copy(alpha = Dimens.PlayRingBorderAlpha), AppShapes.Pill)
-                .padding(if (compact) Dimens.PlayRingCompactPadding else Dimens.PlayRingPadding),
-            contentAlignment = Alignment.Center,
-        ) {
-            CircularPlayButton(
-                playing = isPlaying,
-                onClick = onTogglePlay,
-                size = if (compact) Dimens.PlayButtonCompactSize else Dimens.PlayButtonSize,
-                iconSize = if (compact) Dimens.PlayButtonCompactIcon else Dimens.PlayButtonIcon,
-                containerColor = accent,
-                contentColor = MaterialTheme.colorScheme.onPrimary,
-            )
-        }
-        IconButton(onClick = onNext) {
-            Icon(Icons.Default.SkipNext, "Next", Modifier.size(Dimens.SkipButtonIcon))
+        TimeScrubber(
+            value = value,
+            durationFloat = durationFloat,
+            elapsedLabel = elapsedLabel,
+            totalLabel = totalLabel,
+            dragging = dragging,
+            accentColor = trackAccent,
+            trackColor = secondaryContent,
+            onValueChange = onValueChange,
+            onValueChangeFinished = onValueChangeFinished,
+            modifier = Modifier.weight(1f),
+            pillBackgroundColor = pillBg,
+            pillContentColor = pillFg,
+            pillBorderColor = baseContent.copy(alpha = 0.16f),
+        )
+        IconButton(onClick = { onStep(10_000L) }) {
+            Icon(Icons.Default.Forward10, "Forward 10 seconds", tint = baseContent.copy(alpha = 0.90f))
         }
     }
 }
 
 @Composable
-private fun NowPlayingSecondaryRow(
+private fun NowPlayingTransportRow(
+    isPlaying: Boolean,
     shuffle: Boolean,
     repeat: Int,
-    sleepRemaining: Long?,
-    showLyrics: Boolean,
+    style: PlayerStyle,
     accent: Color,
     baseContent: Color,
     secondaryContent: Color,
     onToggleShuffle: () -> Unit,
+    onPrev: () -> Unit,
+    onTogglePlay: () -> Unit,
+    onNext: () -> Unit,
     onCycleRepeat: () -> Unit,
-    onSleep: () -> Unit,
-    onQueue: () -> Unit,
-    onToggleLyrics: () -> Unit,
 ) {
+    val playContainer = when (style) {
+        PlayerStyle.VINYL -> Color.White
+        PlayerStyle.RING -> Color.White.copy(alpha = 0.25f)
+        PlayerStyle.LIGHT -> AppColors.LightPlayerText
+    }
+    val playContent = when (style) {
+        PlayerStyle.VINYL -> AppColors.LightPlayerText
+        PlayerStyle.RING -> Color.White
+        PlayerStyle.LIGHT -> Color.White
+    }
+    val playBorder = when (style) {
+        PlayerStyle.RING -> BorderStroke(1.5.dp, Color.White.copy(alpha = 0.35f))
+        else -> null
+    }
+
     Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceEvenly,
+        horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
         IconButton(onClick = onToggleShuffle) {
@@ -856,6 +1089,39 @@ private fun NowPlayingSecondaryRow(
                 tint = if (shuffle) accent else secondaryContent,
             )
         }
+        IconButton(onClick = onPrev) {
+            Icon(
+                imageVector = Icons.Default.SkipPrevious,
+                contentDescription = "Previous",
+                tint = baseContent,
+                modifier = Modifier.size(Dimens.SkipButtonIcon),
+            )
+        }
+        Surface(
+            onClick = onTogglePlay,
+            modifier = Modifier.size(Dimens.PlayButtonSize),
+            shape = CircleShape,
+            color = playContainer,
+            contentColor = playContent,
+            border = playBorder,
+            shadowElevation = if (style == PlayerStyle.RING) 0.dp else 8.dp,
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                    contentDescription = if (isPlaying) "Pause" else "Play",
+                    modifier = Modifier.size(Dimens.PlayButtonIcon),
+                )
+            }
+        }
+        IconButton(onClick = onNext) {
+            Icon(
+                imageVector = Icons.Default.SkipNext,
+                contentDescription = "Next",
+                tint = baseContent,
+                modifier = Modifier.size(Dimens.SkipButtonIcon),
+            )
+        }
         IconButton(onClick = onCycleRepeat) {
             Icon(
                 imageVector = if (repeat == Player.REPEAT_MODE_ONE) Icons.Default.RepeatOne else Icons.Default.Repeat,
@@ -863,128 +1129,19 @@ private fun NowPlayingSecondaryRow(
                 tint = if (repeat == Player.REPEAT_MODE_OFF) secondaryContent else accent,
             )
         }
-        if (sleepRemaining == null) {
-            IconButton(onClick = onSleep) {
-                Icon(Icons.Default.Bedtime, "Sleep timer", tint = secondaryContent)
-            }
-        } else {
-            TextButton(
-                onClick = onSleep,
-                colors = ButtonDefaults.textButtonColors(contentColor = accent),
-                contentPadding = PaddingValues(horizontal = Dimens.Space8),
-            ) {
-                Icon(Icons.Default.Bedtime, "Sleep timer", modifier = Modifier.size(Dimens.SmallIconSize))
-                Spacer(Modifier.width(Dimens.Space4))
-                Text(fmtTime(sleepRemaining), style = MaterialTheme.typography.labelMedium)
-            }
-        }
-        IconButton(onClick = onQueue) {
-            Icon(Icons.AutoMirrored.Filled.QueueMusic, "Queue", tint = secondaryContent)
-        }
-        IconButton(onClick = onToggleLyrics) {
-            Icon(
-                imageVector = Icons.Default.Lyrics,
-                contentDescription = "Lyrics",
-                tint = if (showLyrics) accent else secondaryContent,
-            )
-        }
-    }
-}
-
-@Composable
-private fun EqualizerPill(
-    presetName: String,
-    enabled: Boolean,
-    accent: Color,
-    baseContent: Color,
-    secondaryContent: Color,
-    onOpen: () -> Unit,
-    onToggle: (Boolean) -> Unit,
-) {
-    FloatingPill(
-        modifier = Modifier.fillMaxWidth(),
-        onClick = onOpen,
-        contentPadding = PaddingValues(start = Dimens.Space16, end = Dimens.Space10, top = Dimens.Space2, bottom = Dimens.Space2),
-    ) {
-        Icon(
-            imageVector = Icons.Default.Equalizer,
-            contentDescription = "Equalizer",
-            tint = if (enabled) accent else secondaryContent,
-            modifier = Modifier.size(Dimens.MediumIconSize),
-        )
-        Spacer(Modifier.width(Dimens.Space10))
-        Text(
-            text = "Equalizer · $presetName",
-            modifier = Modifier.weight(1f),
-            style = MaterialTheme.typography.labelLarge,
-            color = baseContent,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        Switch(
-            checked = enabled,
-            onCheckedChange = onToggle,
-        )
-    }
-}
-
-// ------------------------------------------------------------------ vinyl style
-
-@Composable
-private fun VinylPlayer(song: Song, artVersion: Int, playing: Boolean, modifier: Modifier = Modifier) {
-    var angle by remember { mutableFloatStateOf(0f) }
-    LaunchedEffect(playing) {
-        if (playing) {
-            var last = withFrameNanos { it }
-            while (true) {
-                val now = withFrameNanos { it }
-                angle = (angle + (now - last) / 1_000_000_000f * 36f) % 360f // one turn per 10 s
-                last = now
-            }
-        }
-    }
-    val needle by animateFloatAsState(
-        if (playing) Dimens.VinylPlayAngleDeg else Dimens.VinylRestAngleDeg,
-        label = "needle",
-    )
-    Box(modifier.aspectRatio(1f), contentAlignment = Alignment.Center) {
-        Canvas(Modifier.fillMaxSize(Dimens.VinylOuterScale)) {
-            val r = size.minDimension / 2f
-            drawCircle(AppColors.VinylDisc, radius = r)
-            var ring = r * Dimens.VinylGrooveStartFactor
-            while (ring < r * Dimens.VinylGrooveEndFactor) {
-                drawCircle(
-                    color = AppColors.VinylGroove,
-                    radius = ring,
-                    style = Stroke(width = Dimens.VinylGrooveStrokePx),
-                )
-                ring += r * Dimens.VinylGrooveStepFactor
-            }
-        }
-        AlbumArt(
-            song = song,
-            version = artVersion,
-            px = 600,
-            modifier = Modifier.fillMaxSize(Dimens.VinylCenterArtScale).rotate(angle),
-            corner = Dimens.CircleClipRadius,
-            placeholderIconSize = Dimens.ArtPlaceholderLargeIcon,
-        )
-        Canvas(Modifier.fillMaxSize()) {
-            val pivot = Offset(size.width * Dimens.VinylArmPivotX, size.height * Dimens.VinylArmPivotY)
-            val tip = Offset(size.width * Dimens.VinylArmTipX, size.height * Dimens.VinylArmTipY)
-            rotate(degrees = needle, pivot = pivot) {
-                drawLine(AppColors.VinylArm, pivot, tip, strokeWidth = Dimens.VinylArmStrokePx, cap = StrokeCap.Round)
-                drawCircle(AppColors.VinylPivot, radius = Dimens.VinylPivotRadiusPx, center = pivot)
-                drawCircle(AppColors.VinylStylus, radius = Dimens.VinylStylusRadiusPx, center = tip)
-            }
-        }
     }
 }
 
 // ------------------------------------------------------------------ lyrics
 
 @Composable
-private fun LyricsPane(song: Song, posMs: Long, accent: Color, modifier: Modifier) {
+private fun LyricsPane(
+    song: Song,
+    posMs: Long,
+    accent: Color,
+    lightSurface: Boolean,
+    modifier: Modifier,
+) {
     val ctx = LocalContext.current
     var reload by remember { mutableIntStateOf(0) }
     var editing by remember { mutableStateOf(false) }
@@ -1001,12 +1158,16 @@ private fun LyricsPane(song: Song, posMs: Long, accent: Color, modifier: Modifie
         }
     }
 
+    val panelBg = if (lightSurface) Color.White.copy(alpha = 0.65f) else Color.Black.copy(alpha = 0.28f)
+    val panelFg = if (lightSurface) AppColors.LightPlayerText else Color.White
+    val panelMuted = panelFg.copy(alpha = 0.65f)
+
     Surface(
         modifier = modifier,
         shape = AppShapes.Card,
-        color = MaterialTheme.colorScheme.background,
-        contentColor = MaterialTheme.colorScheme.onSurface,
-        border = BorderStroke(Dimens.BorderHairline, MaterialTheme.colorScheme.outlineVariant),
+        color = panelBg,
+        contentColor = panelFg,
+        border = BorderStroke(Dimens.BorderHairline, panelFg.copy(alpha = 0.14f)),
     ) {
         Column(Modifier.fillMaxSize()) {
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
@@ -1022,27 +1183,23 @@ private fun LyricsPane(song: Song, posMs: Long, accent: Color, modifier: Modifie
                             modifier = Modifier
                                 .size(Dimens.NoPermissionIconBox)
                                 .clip(AppShapes.Pill)
-                                .background(MaterialTheme.colorScheme.surfaceContainer),
+                                .background(panelFg.copy(alpha = 0.08f)),
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Lyrics,
                                 contentDescription = null,
                                 modifier = Modifier.size(Dimens.HeroIconSize),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                tint = panelMuted,
                             )
                         }
                         Spacer(Modifier.height(Dimens.Space14))
-                        Text(
-                            text = "No lyrics available",
-                            style = MaterialTheme.typography.titleMedium,
-                            textAlign = TextAlign.Center,
-                        )
+                        Text("No lyrics available", style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
                         Spacer(Modifier.height(Dimens.Space6))
                         Text(
                             text = "Import a .lrc or .txt file, or paste your own lyrics for this song.",
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = panelMuted,
                             textAlign = TextAlign.Center,
                         )
                     }
@@ -1062,14 +1219,12 @@ private fun LyricsPane(song: Song, posMs: Long, accent: Color, modifier: Modifie
                             itemsIndexed(lines) { i, l ->
                                 val isActive = i == idx
                                 val bgColor by animateColorAsState(
-                                    targetValue = if (isActive) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
-                                    else Color.Transparent,
+                                    targetValue = if (isActive) accent.copy(alpha = 0.22f) else Color.Transparent,
                                     animationSpec = tween(durationMillis = 220),
                                     label = "lyricLineBg",
                                 )
                                 val textColor by animateColorAsState(
-                                    targetValue = if (isActive) MaterialTheme.colorScheme.onSurface
-                                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    targetValue = if (isActive) panelFg else panelMuted,
                                     animationSpec = tween(durationMillis = 220),
                                     label = "lyricLineColor",
                                 )
@@ -1107,12 +1262,12 @@ private fun LyricsPane(song: Song, posMs: Long, accent: Color, modifier: Modifie
                             modifier = Modifier.fillMaxWidth(),
                             textAlign = TextAlign.Center,
                             style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Normal),
-                            color = MaterialTheme.colorScheme.onSurface,
+                            color = panelFg,
                         )
                     }
                 }
             }
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            HorizontalDivider(color = panelFg.copy(alpha = 0.14f))
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1163,7 +1318,7 @@ private fun LyricsPane(song: Song, posMs: Long, accent: Color, modifier: Modifie
     }
 }
 
-// ------------------------------------------------------------------ equalizer & speed
+// ------------------------------------------------------------------ equalizer, sleep & speed
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -1360,7 +1515,7 @@ fun EqualizerDialog(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun SleepTimerSheet(
+fun SleepTimerSheet(
     sleepRemainingMs: Long?,
     onSelect: (Int?) -> Unit,
     onDismiss: () -> Unit,
@@ -1406,10 +1561,7 @@ private fun SleepTimerSheet(
                     .forEach { (label, mins) ->
                         val isOff = mins == null && sleepRemainingMs == null
                         SheetActionRow(
-                            icon = when {
-                                mins == null -> Icons.Default.TimerOff
-                                else -> Icons.Default.Bedtime
-                            },
+                            icon = if (mins == null) Icons.Default.TimerOff else Icons.Default.Bedtime,
                             label = label,
                             accented = isOff,
                             onClick = { onSelect(mins) },
@@ -1420,9 +1572,9 @@ private fun SleepTimerSheet(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-private fun SpeedDialog(current: Float, onSet: (Float) -> Unit, onDismiss: () -> Unit) {
+fun SpeedDialog(current: Float, onSet: (Float) -> Unit, onDismiss: () -> Unit) {
     var v by remember { mutableFloatStateOf(current) }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val chipColors = FilterChipDefaults.filterChipColors(
@@ -1474,16 +1626,17 @@ private fun SpeedDialog(current: Float, onSet: (Float) -> Unit, onDismiss: () ->
                     label = "Playback speed",
                     formatValue = { "${"%.2f".format(it)}×" },
                 )
-                Row(
+                FlowRow(
                     Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(Dimens.Space8, Alignment.CenterHorizontally),
+                    horizontalArrangement = Arrangement.spacedBy(Dimens.Space6, Alignment.CenterHorizontally),
+                    verticalArrangement = Arrangement.spacedBy(Dimens.Space4),
                 ) {
-                    listOf(0.75f, 1f, 1.25f, 1.5f).forEach { s ->
-                        val selected = kotlin.math.abs(v - s) < 0.01f
+                    listOf(0.75f, 1.0f, 1.25f, 1.5f, 2.0f).forEach { s ->
+                        val selected = abs(v - s) < 0.01f
                         FilterChip(
                             selected = selected,
                             onClick = { v = s; onSet(s) },
-                            label = { Text("${s}×", style = MaterialTheme.typography.labelLarge) },
+                            label = { Text("${s}×", style = MaterialTheme.typography.labelMedium) },
                             shape = AppShapes.Pill,
                             colors = chipColors,
                             border = FilterChipDefaults.filterChipBorder(

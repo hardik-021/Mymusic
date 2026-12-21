@@ -4,11 +4,13 @@ import android.app.Application
 import android.content.ComponentName
 import android.content.IntentSender
 import android.net.Uri
+import android.os.Build
 import android.provider.MediaStore
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
@@ -246,7 +248,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     fun seekTo(ms: Long) { controller?.seekTo(ms) }
     fun positionMs(): Long = controller?.currentPosition?.coerceAtLeast(0L) ?: 0L
     fun toggleShuffle() { controller?.let { it.shuffleModeEnabled = !it.shuffleModeEnabled } }
-    fun setSpeed(speed: Float) { controller?.setPlaybackSpeed(speed) }
+    fun setSpeed(speed: Float) { controller?.setPlaybackParameters(PlaybackParameters(speed, 1f)) }
     fun cycleRepeat() {
         val c = controller ?: return
         c.repeatMode = when (c.repeatMode) {
@@ -296,7 +298,10 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---------------- favorites / playlists / hidden ----------------
     fun toggleFavorite(id: Long) = store.toggleFavorite(id)
-    fun hide(song: Song) { store.hide(song.id); _status.tryEmit("Song hidden. Unhide it in Settings.") }
+    fun hide(song: Song, quiet: Boolean = false) {
+        store.hide(song.id)
+        if (!quiet) _status.tryEmit("Song hidden. Unhide it in Settings.")
+    }
     fun unhide(song: Song) = store.unhide(song.id)
     fun createPlaylist(name: String, songs: List<Song>) {
         if (name.isBlank()) return
@@ -376,12 +381,31 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun requestDelete(targets: List<Song>) {
-        pendingAction = {
+        val targetIds = targets.map { it.id }.toSet()
+        val finishDelete: () -> Unit = {
+            val c = controller
+            if (c != null) {
+                for (i in (c.mediaItemCount - 1) downTo 0) {
+                    val mid = c.getMediaItemAt(i).mediaId.toLongOrNull()
+                    if (mid != null && mid in targetIds) c.removeMediaItem(i)
+                }
+                sync(true)
+            }
             loadLibrary()
             _status.tryEmit("Deleted")
         }
-        val sender = MediaStore.createDeleteRequest(ctx.contentResolver, targets.map { it.uri }).intentSender
-        _writeRequests.tryEmit(sender)
+        if (Build.VERSION.SDK_INT >= 30) {
+            pendingAction = finishDelete
+            val sender = MediaStore.createDeleteRequest(ctx.contentResolver, targets.map { it.uri }).intentSender
+            _writeRequests.tryEmit(sender)
+        } else {
+            viewModelScope.launch {
+                withContext(Dispatchers.IO) {
+                    targets.forEach { runCatching { ctx.contentResolver.delete(it.uri, null, null) } }
+                }
+                finishDelete()
+            }
+        }
     }
 
     fun onWriteResult(granted: Boolean) {

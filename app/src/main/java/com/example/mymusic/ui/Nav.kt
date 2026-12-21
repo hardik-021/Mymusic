@@ -10,7 +10,6 @@ import com.example.mymusic.Song
 
 sealed interface Screen {
     data object Home : Screen
-    data object Library : Screen
     /** kind: album | artist | folder | genre | playlist | fav | recent_added | most_played | recent_played */
     data class Detail(val kind: String, val key: String = "") : Screen
     data object Search : Screen
@@ -20,6 +19,9 @@ sealed interface Screen {
     data object Recap : Screen
     data object Badges : Screen
     data object Transfer : Screen
+    data object BatteryHelp : Screen
+    data object Widgets : Screen
+    data object About : Screen
 }
 
 /** Which dialogs are open. Shared by every screen so a song menu works anywhere. */
@@ -36,7 +38,10 @@ class DialogState {
     var coverImage by mutableStateOf<Uri?>(null)
     var pickRequest by mutableIntStateOf(0)
     var ringtonePrompt by mutableStateOf<Song?>(null)
+    var ringtoneTrigger by mutableStateOf<Pair<Song, Int>?>(null)
+    private var ringtoneSeq = 0
 
     fun more(song: Song, playlistId: Long? = null) { menuSong = song; menuPlaylistId = playlistId }
     fun startCover(song: Song) { coverFor = song; coverImage = null; pickRequest++ }
+    fun triggerRingtone(song: Song) { ringtoneTrigger = song to (++ringtoneSeq) }
 }

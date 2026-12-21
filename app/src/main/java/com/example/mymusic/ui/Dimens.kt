@@ -67,7 +67,20 @@ object Dimens {
     val MiniPlayerHorizontal = Space12
     val MiniPlayerVertical = Space10
     val MiniPlayerProgressHeight = 3.dp
-    val MiniPlayerHeight = 72.dp
+    val MiniPlayerHeight = 76.dp
+    val MiniPlayerTopProgressHeight = 2.dp
+    val MiniPlayerDockedArt = 56.dp
+    val SongRowLargeHeight = 72.dp
+    val SongRowArtLarge = 64.dp
+    val SongRowArtCorner = 12.dp
+    val SongsPillHeight = 56.dp
+    val TabUnderlineWidth = 28.dp
+    val TabUnderlineHeight = 3.dp
+    val BadgeDotSize = 8.dp
+    val FastScrollerWidth = 24.dp
+    val FastScrollerBubbleSize = 52.dp
+    const val DrawerWidthFraction = 0.85f
+    const val TabInactiveAlpha = 0.55f
     val SliderTouchHeight = 48.dp
     val SliderTrackHeight = 4.dp
     val SliderThumbSize = 18.dp
@@ -116,10 +129,21 @@ object Dimens {
     val ProgressSmallHeight = 6.dp
 
     // Button & icon sizes
-    val PlayButtonSize = 68.dp
+    val PlayButtonSize = 64.dp
     val PlayButtonCompactSize = 56.dp
-    val PlayButtonIcon = 38.dp
-    val PlayButtonCompactIcon = 32.dp
+    val PlayButtonIcon = 34.dp
+    val PlayButtonCompactIcon = 30.dp
+    val VinylDiscSize = 236.dp
+    val VinylLabelSize = 132.dp
+    val RingArtSize = 198.dp
+    val RingTrackSize = 256.dp
+    val LightArtSize = 230.dp
+    val ThemeCardWidth = 260.dp
+    val ThemeCardHeight = 470.dp
+    val ThemeCardCorner = 26.dp
+    val ThemeNeighborOffset = 260.dp
+    const val ThemeNeighborScale = 0.84f
+    const val ThemeNeighborAlpha = 0.72f
     val PlayRingPadding = 7.dp
     val PlayRingCompactPadding = 6.dp
     val SkipButtonIcon = 34.dp
@@ -143,8 +167,6 @@ object Dimens {
     val ArtSwipeThreshold = 64.dp
     const val PlayRingFillAlpha = 0.18f
     const val PlayRingBorderAlpha = 0.34f
-    const val PaletteTintDarkFraction = 0.14f
-    const val PaletteTintLightFraction = 0.08f
 
     // Vinyl geometry & opacities
     const val VinylOuterScale = 0.92f
