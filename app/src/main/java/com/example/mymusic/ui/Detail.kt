@@ -40,6 +40,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import com.example.mymusic.FolderItem
 import com.example.mymusic.PlayerUi
 import com.example.mymusic.PlayerViewModel
 import com.example.mymusic.Playlist
@@ -51,6 +52,9 @@ private class DetailData(
     val subtitle: String,
     val songs: List<Song>,
     val playlist: Playlist? = null,
+    val folder: FolderItem? = null,
+    val smartPlaylist: Pair<String, String>? = null,
+    val coverKey: String? = null,
     val isArtist: Boolean = false,
     val useCollage: Boolean = false,
     val placeholderIcon: ImageVector = Icons.Default.MusicNote,
@@ -122,6 +126,8 @@ fun DetailScreen(
                 title = f.name,
                 subtitle = trackSummary(f.songs),
                 songs = f.songs,
+                folder = f,
+                coverKey = "folder:${f.path}",
                 placeholderIcon = Icons.Default.Folder,
                 emptyMessage = "No audio files in this folder.",
             )
@@ -144,6 +150,7 @@ fun DetailScreen(
                 subtitle = trackSummary(list),
                 songs = list,
                 playlist = p,
+                coverKey = "playlist:${p.id}",
                 useCollage = true,
                 placeholderIcon = Icons.AutoMirrored.Filled.QueueMusic,
                 emptyMessage = "No songs in this playlist yet.\nUse \"Add to playlist\" on any song to add tracks.",
@@ -154,6 +161,8 @@ fun DetailScreen(
             title = "Favorites",
             subtitle = trackSummary(fav),
             songs = fav,
+            smartPlaylist = "fav" to "Favorites",
+            coverKey = "smart:fav",
             useCollage = true,
             placeholderIcon = Icons.Default.Favorite,
             emptyMessage = "No favorite tracks yet.\nTap the heart icon on any song to add it here.",
@@ -163,6 +172,8 @@ fun DetailScreen(
             title = "Recently added",
             subtitle = trackSummary(recentAdded),
             songs = recentAdded,
+            smartPlaylist = "recent_added" to "Recently added",
+            coverKey = "smart:recent_added",
             useCollage = true,
             placeholderIcon = Icons.Default.NewReleases,
             emptyMessage = "No recently added tracks.",
@@ -172,6 +183,8 @@ fun DetailScreen(
             title = "Most played",
             subtitle = trackSummary(mostPlayed),
             songs = mostPlayed,
+            smartPlaylist = "most_played" to "Most played",
+            coverKey = "smart:most_played",
             useCollage = true,
             placeholderIcon = Icons.Default.BarChart,
             emptyMessage = "Play songs to populate Most played.",
@@ -181,6 +194,8 @@ fun DetailScreen(
             title = "Recently played",
             subtitle = trackSummary(recentPlayed),
             songs = recentPlayed,
+            smartPlaylist = "recent_played" to "Recently played",
+            coverKey = "smart:recent_played",
             useCollage = true,
             placeholderIcon = Icons.Default.History,
             emptyMessage = "No recently played tracks yet.",
@@ -204,8 +219,14 @@ fun DetailScreen(
             title = if (collapsed || !data.found) data.title else data.kindLabel,
             onBack = onBack,
         ) {
-            data.playlist?.let { p ->
-                IconButton(onClick = { dialogs.playlistMenu = p }) {
+            val openMenu: (() -> Unit)? = when {
+                data.playlist != null -> ({ dialogs.playlistMenu = data.playlist })
+                data.folder != null -> ({ dialogs.folderMenu = data.folder })
+                data.smartPlaylist != null -> ({ dialogs.smartPlaylistMenu = data.smartPlaylist })
+                else -> null
+            }
+            if (openMenu != null) {
+                LabeledIconButton(label = "More", onClick = openMenu) {
                     Icon(Icons.Default.MoreVert, "More")
                 }
             }
@@ -245,6 +266,7 @@ fun DetailScreen(
                                 corner = Dimens.CornerLarge,
                                 placeholderIconSize = Dimens.ArtPlaceholderLargeIcon,
                                 placeholderIcon = data.placeholderIcon,
+                                customCoverKey = data.coverKey,
                             )
                             else -> AlbumArt(
                                 song = data.songs.firstOrNull(),
@@ -254,6 +276,7 @@ fun DetailScreen(
                                 corner = Dimens.CornerLarge,
                                 placeholderIconSize = Dimens.ArtPlaceholderLargeIcon,
                                 placeholderIcon = data.placeholderIcon,
+                                customCoverKey = data.coverKey,
                             )
                         }
                         Spacer(Modifier.height(Dimens.Space16))

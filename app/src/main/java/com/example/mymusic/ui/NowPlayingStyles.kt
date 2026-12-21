@@ -2,6 +2,7 @@ package com.example.mymusic.ui
 
 import android.os.Build
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
@@ -10,12 +11,15 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -68,6 +72,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -76,10 +81,18 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.PathParser
+import androidx.core.graphics.ColorUtils
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
@@ -104,57 +117,190 @@ import kotlin.math.hypot
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
-@Composable
-fun ShirtThemeIcon(tint: Color, modifier: Modifier = Modifier) {
-    Canvas(modifier.size(28.dp).semantics { contentDescription = "Player theme" }) {
-        val sx = size.width / 24f
-        val sy = size.height / 24f
-        val path = Path().apply {
-            moveTo(20.38f * sx, 3.46f * sy)
-            lineTo(16f * sx, 2f * sy)
-            cubicTo(15f * sx, 3.6f * sy, 13.6f * sx, 4.4f * sy, 12f * sx, 4.4f * sy)
-            cubicTo(10.4f * sx, 4.4f * sy, 9f * sx, 3.6f * sy, 8f * sx, 2f * sy)
-            lineTo(3.62f * sx, 3.46f * sy)
-            lineTo(2.2f * sx, 8.2f * sy)
-            lineTo(5.6f * sx, 9.6f * sy)
-            lineTo(6.2f * sx, 8.2f * sy)
-            lineTo(6.2f * sx, 20f * sy)
-            lineTo(17.8f * sx, 20f * sy)
-            lineTo(17.8f * sx, 8.2f * sy)
-            lineTo(18.4f * sx, 9.6f * sy)
-            lineTo(21.8f * sx, 8.2f * sy)
-            close()
+private fun buildThemeShirtVector(): ImageVector {
+    val path1 = PathParser().parsePathString(
+        "M20.38 3.46 16 2a4 4 0 0 1-8 0L3.62 3.46a2 2 0 0 0-1.34 2.23l.58 3.47a1 1 0 0 0 .99.84H6v8c0 1.1.9 2 2 2h4",
+    ).toNodes()
+    val path2 = PathParser().parsePathString(
+        "M18 11.5V10h2.15a1 1 0 0 0 .99-.84l.58-3.47a2 2 0 0 0-1.34-2.23",
+    ).toNodes()
+    val path3 = PathParser().parsePathString(
+        "M14 16h7m0 0-2.5-2.5M21 16l-2.5 2.5",
+    ).toNodes()
+    val path4 = PathParser().parsePathString(
+        "M21 21h-7m0 0 2.5-2.5M14 21l2.5 2.5",
+    ).toNodes()
+    val whiteStroke = SolidColor(Color.White)
+    return ImageVector.Builder(
+        name = "ThemeShirt",
+        defaultWidth = 28.dp,
+        defaultHeight = 28.dp,
+        viewportWidth = 24f,
+        viewportHeight = 24f,
+    ).apply {
+        listOf(path1, path2, path3, path4).forEach { nodes ->
+            addPath(
+                pathData = nodes,
+                fill = null,
+                stroke = whiteStroke,
+                strokeLineWidth = 2f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round,
+            )
         }
-        drawPath(path, color = tint, style = Stroke(width = 1.9.dp.toPx(), cap = StrokeCap.Round))
+    }.build()
+}
+
+private fun clampDarkStop(color: Color, maxLuma: Float): Color {
+    val hsl = FloatArray(3)
+    ColorUtils.colorToHSL(color.toArgb(), hsl)
+    hsl[1] = hsl[1].coerceAtLeast(0.22f)
+    hsl[2] = hsl[2].coerceIn(0.08f, maxLuma)
+    return Color(ColorUtils.HSLToColor(hsl))
+}
+
+private fun clampLightStop(color: Color, minLuma: Float): Color {
+    val hsl = FloatArray(3)
+    ColorUtils.colorToHSL(color.toArgb(), hsl)
+    hsl[1] = hsl[1].coerceAtMost(0.42f)
+    hsl[2] = hsl[2].coerceAtLeast(minLuma)
+    return Color(ColorUtils.HSLToColor(hsl))
+}
+
+fun themeButtonGradientStops(palette: CoverPaletteColors?): Pair<Color, Color> {
+    if (palette == null) return Color(0xFFC68E17) to Color(0xFFA87B2D)
+    val c1 = if (palette.vibrant.luminance() > 0.34f) lerp(palette.vibrant, palette.dominant, 0.45f) else palette.vibrant
+    val c2 = if (palette.dominant.luminance() > 0.28f) lerp(palette.dominant, palette.darkMuted, 0.50f) else palette.dominant
+    return clampDarkStop(c1, 0.36f) to clampDarkStop(c2, 0.26f)
+}
+
+@Composable
+fun NowPlayingThemeButton(
+    coverPalette: CoverPaletteColors?,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val vector = remember { buildThemeShirtVector() }
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val (targetStart, targetEnd) = themeButtonGradientStops(coverPalette)
+    val animStart by animateColorAsState(
+        targetValue = if (pressed) lerp(targetStart, Color.White, 0.18f) else targetStart,
+        animationSpec = tween(durationMillis = if (pressed) 90 else 450),
+        label = "themeBtnStart",
+    )
+    val animEnd by animateColorAsState(
+        targetValue = if (pressed) lerp(targetEnd, Color.White, 0.18f) else targetEnd,
+        animationSpec = tween(durationMillis = if (pressed) 90 else 450),
+        label = "themeBtnEnd",
+    )
+    val (anchorMod, showLabel) = rememberButtonLabelAnchor("Player theme")
+    val shape = RoundedCornerShape(14.dp)
+
+    Box(
+        modifier = modifier
+            .size(56.dp)
+            .then(anchorMod)
+            .clip(shape)
+            .drawBehind {
+                // 145 deg linear gradient (CSS 0deg up, clockwise): dx = sin(145°), dy = -cos(145°)
+                val rad = 145.0 * (PI / 180.0)
+                val dx = sin(rad).toFloat()
+                val dy = (-cos(rad)).toFloat()
+                val halfDiag = hypot(size.width, size.height) / 2f
+                val c = Offset(size.width / 2f, size.height / 2f)
+                drawRect(
+                    brush = Brush.linearGradient(
+                        colors = listOf(animStart, animEnd),
+                        start = Offset(c.x - dx * halfDiag, c.y - dy * halfDiag),
+                        end = Offset(c.x + dx * halfDiag, c.y + dy * halfDiag),
+                    ),
+                )
+            }
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = {
+                    showLabel()
+                    onClick()
+                },
+            )
+            .semantics { contentDescription = "Player theme" },
+        contentAlignment = Alignment.Center,
+    ) {
+        Image(
+            imageVector = vector,
+            contentDescription = null,
+            modifier = Modifier.size(28.dp),
+        )
     }
 }
 
-fun playerStyleBackgroundBrush(style: PlayerStyle): Brush = when (style) {
-    PlayerStyle.VINYL -> Brush.verticalGradient(
-        listOf(
-            AppColors.VinylGradient1,
-            AppColors.VinylGradient2,
-            AppColors.VinylGradient3,
-            AppColors.VinylGradient4,
+private fun playerStyleBackgroundStops(style: PlayerStyle, palette: CoverPaletteColors?): List<Color> {
+    if (palette == null) {
+        return when (style) {
+            PlayerStyle.VINYL -> listOf(
+                AppColors.VinylGradient1,
+                AppColors.VinylGradient2,
+                AppColors.VinylGradient3,
+                AppColors.VinylGradient4,
+                AppColors.VinylGradient5,
+            )
+            PlayerStyle.RING -> listOf(
+                AppColors.RingGradient1,
+                AppColors.RingGradient2,
+                AppColors.RingGradient3,
+                AppColors.RingGradient4,
+                AppColors.RingGradient4,
+            )
+            PlayerStyle.LIGHT -> listOf(
+                AppColors.LightPlayerGradient1,
+                AppColors.LightPlayerGradient2,
+                AppColors.LightPlayerGradient3,
+                AppColors.LightPlayerGradient3,
+                AppColors.LightPlayerGradient3,
+            )
+        }
+    }
+    return when (style) {
+        PlayerStyle.VINYL -> listOf(
+            clampDarkStop(palette.dominant, 0.22f),
+            clampDarkStop(lerp(palette.dominant, palette.vibrant, 0.35f), 0.28f),
+            clampDarkStop(lerp(palette.vibrant, palette.lightVibrant, 0.25f), 0.34f),
+            lerp(clampDarkStop(palette.darkMuted, 0.16f), AppColors.VinylGradient4, 0.45f),
             AppColors.VinylGradient5,
-        ),
-    )
-    PlayerStyle.RING -> Brush.verticalGradient(
-        listOf(
-            AppColors.RingGradient1,
-            AppColors.RingGradient2,
-            AppColors.RingGradient3,
-            AppColors.RingGradient4,
-        ),
-    )
-    PlayerStyle.LIGHT -> Brush.verticalGradient(
-        listOf(
-            AppColors.LightPlayerGradient1,
-            AppColors.LightPlayerGradient2,
+        )
+        PlayerStyle.RING -> listOf(
+            clampDarkStop(palette.darkMuted, 0.24f),
+            clampDarkStop(palette.dominant, 0.28f),
+            clampDarkStop(lerp(palette.vibrant, palette.lightVibrant, 0.30f), 0.34f),
+            clampDarkStop(palette.darkMuted, 0.18f),
+            clampDarkStop(palette.darkMuted, 0.15f),
+        )
+        PlayerStyle.LIGHT -> listOf(
+            clampLightStop(lerp(AppColors.LightPlayerGradient1, palette.lightVibrant, 0.32f), 0.84f),
+            clampLightStop(lerp(AppColors.LightPlayerGradient2, palette.vibrant, 0.18f), 0.90f),
             AppColors.LightPlayerGradient3,
-        ),
-    )
+            AppColors.LightPlayerGradient3,
+            AppColors.LightPlayerGradient3,
+        )
+    }
 }
+
+@Composable
+fun rememberAnimatedPlayerBrush(style: PlayerStyle, palette: CoverPaletteColors?): Brush {
+    val stops = playerStyleBackgroundStops(style, palette)
+    val c0 by animateColorAsState(stops[0], tween(550), label = "npBg0")
+    val c1 by animateColorAsState(stops[1], tween(550), label = "npBg1")
+    val c2 by animateColorAsState(stops[2], tween(550), label = "npBg2")
+    val c3 by animateColorAsState(stops[3], tween(550), label = "npBg3")
+    val c4 by animateColorAsState(stops[4], tween(550), label = "npBg4")
+    return Brush.verticalGradient(listOf(c0, c1, c2, c3, c4))
+}
+
+fun playerStyleBackgroundBrush(style: PlayerStyle): Brush = Brush.verticalGradient(
+    playerStyleBackgroundStops(style, palette = null),
+)
 
 /**
  * Shared artwork sizing helper for all 3 Now Playing visual styles.
@@ -583,7 +729,7 @@ fun NowPlayingThemePickerOverlay(
                     .padding(horizontal = Dimens.Space8),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                IconButton(onClick = onDismiss) {
+                LabeledIconButton(onClick = onDismiss, label = "Back") {
                     Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = Color.White)
                 }
                 Spacer(Modifier.width(Dimens.Space4))
@@ -651,7 +797,8 @@ fun NowPlayingThemePickerOverlay(
                     )
                 }
 
-                IconButton(
+                LabeledIconButton(
+                    label = "Previous theme",
                     onClick = { focusedIndex = (focusedIndex - 1 + total) % total },
                     modifier = Modifier
                         .align(Alignment.CenterStart)
@@ -663,7 +810,8 @@ fun NowPlayingThemePickerOverlay(
                 ) {
                     Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Previous theme", tint = Color.White)
                 }
-                IconButton(
+                LabeledIconButton(
+                    label = "Next theme",
                     onClick = { focusedIndex = (focusedIndex + 1) % total },
                     modifier = Modifier
                         .align(Alignment.CenterEnd)

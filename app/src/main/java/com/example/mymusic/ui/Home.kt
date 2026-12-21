@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -206,7 +208,7 @@ fun MainTabsScreen(
                 0 -> ForYouTab(vm, artVersion, nav)
                 1 -> SongsTab(vm, ui, artVersion, dialogs)
                 2 -> PlaylistsTab(vm, artVersion, dialogs, nav)
-                3 -> FoldersTab(vm, artVersion, nav)
+                3 -> FoldersTab(vm, artVersion, dialogs, nav)
                 4 -> AlbumsTab(vm, artVersion, nav)
                 else -> ArtistsTab(vm, artVersion, nav)
             }
@@ -361,7 +363,8 @@ private fun ForYouTab(vm: PlayerViewModel, artVersion: Int, nav: (Screen) -> Uni
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                IconButton(
+                LabeledIconButton(
+                    label = "Play",
                     onClick = {
                         val list = if (recentPlayed.isNotEmpty()) recentPlayed else songs
                         vm.play(list, idx)
@@ -501,18 +504,25 @@ private fun ForYouTab(vm: PlayerViewModel, artVersion: Int, nav: (Screen) -> Uni
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
-                            Surface(
-                                onClick = {
-                                    if (playableTop.isNotEmpty()) vm.play(playableTop, 0)
-                                    else nav(Screen.Recap)
-                                },
-                                modifier = Modifier.size(44.dp),
-                                shape = AppShapes.Pill,
-                                color = AppColors.OnOverlay.copy(alpha = 0.26f),
-                                contentColor = AppColors.OnOverlay,
+                            val (recapPlayMod, triggerRecapPlay) = rememberButtonLabelAnchor("Play top songs")
+                            Box(
+                                modifier = Modifier.size(48.dp).then(recapPlayMod),
+                                contentAlignment = Alignment.Center,
                             ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(Icons.Default.PlayArrow, contentDescription = "Play monthly top songs")
+                                Surface(
+                                    onClick = {
+                                        triggerRecapPlay()
+                                        if (playableTop.isNotEmpty()) vm.play(playableTop, 0)
+                                        else nav(Screen.Recap)
+                                    },
+                                    modifier = Modifier.size(44.dp),
+                                    shape = AppShapes.Pill,
+                                    color = AppColors.OnOverlay.copy(alpha = 0.26f),
+                                    contentColor = AppColors.OnOverlay,
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(Icons.Default.PlayArrow, contentDescription = "Play monthly top songs")
+                                    }
                                 }
                             }
                         }
@@ -712,10 +722,13 @@ private fun SongsTab(vm: PlayerViewModel, ui: PlayerUi, artVersion: Int, dialogs
                                 modifier = Modifier.fillMaxWidth().padding(vertical = Dimens.Space6),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                IconButton(onClick = {
-                                    selectionMode = false
-                                    selectedIds = emptySet()
-                                }) {
+                                LabeledIconButton(
+                                    label = "Close",
+                                    onClick = {
+                                        selectionMode = false
+                                        selectedIds = emptySet()
+                                    },
+                                ) {
                                     Icon(Icons.Default.Close, "Exit selection")
                                 }
                                 Text(
@@ -748,63 +761,45 @@ private fun SongsTab(vm: PlayerViewModel, ui: PlayerUi, artVersion: Int, dialogs
                                     style = MaterialTheme.typography.titleMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
-                                IconButton(onClick = { showSortSheet = true }) {
+                                LabeledIconButton(label = "Sort", onClick = { showSortSheet = true }) {
                                     Icon(Icons.Default.SwapVert, contentDescription = "Sort songs")
                                 }
-                                IconButton(onClick = {
-                                    selectionMode = true
-                                    selectedIds = emptySet()
-                                }) {
+                                LabeledIconButton(
+                                    label = "Select",
+                                    onClick = {
+                                        selectionMode = true
+                                        selectedIds = emptySet()
+                                    },
+                                ) {
                                     Icon(Icons.Default.Checklist, contentDescription = "Select songs")
                                 }
                             }
-                            Row(
+                            BoxWithConstraints(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(vertical = Dimens.Space8),
-                                horizontalArrangement = Arrangement.spacedBy(Dimens.Space12),
+                                    .padding(vertical = Dimens.Space4),
                             ) {
-                                Surface(
-                                    onClick = { vm.playShuffled(displayedSongs) },
-                                    modifier = Modifier.weight(1f).height(Dimens.SongsPillHeight),
-                                    shape = AppShapes.Pill,
-                                    color = AppColors.WhiteButtonSurface,
-                                    contentColor = AppColors.WhiteButtonContent,
+                                val visualHeight = Dimens.SongsPillHeight * 0.60f // ~33.6dp (40% smaller height)
+                                val pillWidth = (((maxWidth - Dimens.Space12) / 2f) * 0.60f).coerceAtLeast(98.dp)
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(Dimens.Space12, Alignment.CenterHorizontally),
+                                    verticalAlignment = Alignment.CenterVertically,
                                 ) {
-                                    Row(
-                                        Modifier.fillMaxSize(),
-                                        horizontalArrangement = Arrangement.Center,
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        Icon(Icons.Default.Shuffle, null, tint = MaterialTheme.colorScheme.primary)
-                                        Spacer(Modifier.width(Dimens.Space8))
-                                        Text(
-                                            text = "Shuffle",
-                                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                                            maxLines = 1,
-                                        )
-                                    }
-                                }
-                                Surface(
-                                    onClick = { vm.play(displayedSongs, 0) },
-                                    modifier = Modifier.weight(1f).height(Dimens.SongsPillHeight),
-                                    shape = AppShapes.Pill,
-                                    color = AppColors.WhiteButtonSurface,
-                                    contentColor = AppColors.WhiteButtonContent,
-                                ) {
-                                    Row(
-                                        Modifier.fillMaxSize(),
-                                        horizontalArrangement = Arrangement.Center,
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        Icon(Icons.Default.PlayArrow, null, tint = MaterialTheme.colorScheme.primary)
-                                        Spacer(Modifier.width(Dimens.Space8))
-                                        Text(
-                                            text = "Play",
-                                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                                            maxLines = 1,
-                                        )
-                                    }
+                                    SongsActionMiniPill(
+                                        text = "Shuffle",
+                                        icon = Icons.Default.Shuffle,
+                                        width = pillWidth,
+                                        height = visualHeight,
+                                        onClick = { vm.playShuffled(displayedSongs) },
+                                    )
+                                    SongsActionMiniPill(
+                                        text = "Play",
+                                        icon = Icons.Default.PlayArrow,
+                                        width = pillWidth,
+                                        height = visualHeight,
+                                        onClick = { vm.play(displayedSongs, 0) },
+                                    )
                                 }
                             }
                         }
@@ -1077,7 +1072,13 @@ private fun PlaylistsTab(vm: PlayerViewModel, artVersion: Int, dialogs: DialogSt
                 songs = list,
                 artVersion = artVersion,
                 placeholderIcon = icon,
+                customCoverKey = "smart:$kind",
                 onClick = { nav(Screen.Detail(kind)) },
+                trailing = {
+                    LabeledIconButton(label = "More", onClick = { dialogs.smartPlaylistMenu = kind to name }) {
+                        Icon(Icons.Default.MoreVert, "More")
+                    }
+                },
             )
         }
 
@@ -1139,12 +1140,60 @@ private fun PlaylistsTab(vm: PlayerViewModel, artVersion: Int, dialogs: DialogSt
                     songs = resolved,
                     artVersion = artVersion,
                     placeholderIcon = Icons.AutoMirrored.Filled.QueueMusic,
+                    customCoverKey = "playlist:${p.id}",
                     onClick = { nav(Screen.Detail("playlist", p.id.toString())) },
                     trailing = {
-                        IconButton(onClick = { dialogs.playlistMenu = p }) {
+                        LabeledIconButton(label = "More", onClick = { dialogs.playlistMenu = p }) {
                             Icon(Icons.Default.MoreVert, "More")
                         }
                     },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SongsActionMiniPill(
+    text: String,
+    icon: ImageVector,
+    width: androidx.compose.ui.unit.Dp,
+    height: androidx.compose.ui.unit.Dp,
+    onClick: () -> Unit,
+) {
+    Box(
+        modifier = Modifier
+            .width(width)
+            .heightIn(min = 48.dp)
+            .clip(AppShapes.Pill)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Surface(
+            modifier = Modifier
+                .width(width)
+                .height(height),
+            shape = AppShapes.Pill,
+            color = AppColors.WhiteButtonSurface,
+            contentColor = AppColors.WhiteButtonContent,
+        ) {
+            Row(
+                Modifier.fillMaxSize().padding(horizontal = Dimens.Space8),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = AppColors.WhiteButtonContent,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(Modifier.width(Dimens.Space6))
+                Text(
+                    text = text,
+                    color = AppColors.WhiteButtonContent,
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                    maxLines = 1,
                 )
             }
         }
@@ -1158,6 +1207,7 @@ private fun PlaylistCard(
     songs: List<Song>,
     artVersion: Int,
     placeholderIcon: ImageVector,
+    customCoverKey: String? = null,
     onClick: () -> Unit,
     trailing: @Composable () -> Unit = {},
 ) {
@@ -1188,6 +1238,7 @@ private fun PlaylistCard(
                 modifier = Modifier.size(Dimens.PlaylistCardArt),
                 corner = Dimens.CornerSmall,
                 placeholderIcon = placeholderIcon,
+                customCoverKey = customCoverKey,
             )
             Spacer(Modifier.width(Dimens.Space14))
             Column(Modifier.weight(1f)) {
@@ -1213,7 +1264,9 @@ private fun CollectionRowCard(
     art: Song?,
     artVersion: Int,
     placeholderIcon: ImageVector,
+    customCoverKey: String? = null,
     onClick: () -> Unit,
+    trailing: @Composable () -> Unit = {},
 ) {
     Surface(
         onClick = onClick,
@@ -1227,7 +1280,12 @@ private fun CollectionRowCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(Dimens.Space12),
+                .padding(
+                    start = Dimens.Space12,
+                    top = Dimens.Space12,
+                    bottom = Dimens.Space12,
+                    end = Dimens.RowEndPadding,
+                ),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             AlbumArt(
@@ -1237,6 +1295,7 @@ private fun CollectionRowCard(
                 modifier = Modifier.size(Dimens.SongRowArt),
                 corner = Dimens.SongRowArtCorner,
                 placeholderIcon = placeholderIcon,
+                customCoverKey = customCoverKey,
             )
             Spacer(Modifier.width(Dimens.Space12))
             Column(Modifier.weight(1f)) {
@@ -1250,6 +1309,7 @@ private fun CollectionRowCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+            trailing()
         }
     }
 }
@@ -1257,7 +1317,7 @@ private fun CollectionRowCard(
 // ---------------------------------------------------------------- Folders / Albums / Artists
 
 @Composable
-private fun FoldersTab(vm: PlayerViewModel, artVersion: Int, nav: (Screen) -> Unit) {
+private fun FoldersTab(vm: PlayerViewModel, artVersion: Int, dialogs: DialogState, nav: (Screen) -> Unit) {
     val folders by vm.folders.collectAsState()
     if (folders.isEmpty()) {
         EmptyState("No folders found.", icon = Icons.Default.Folder)
@@ -1276,7 +1336,13 @@ private fun FoldersTab(vm: PlayerViewModel, artVersion: Int, nav: (Screen) -> Un
                 art = f.songs.first(),
                 artVersion = artVersion,
                 placeholderIcon = Icons.Default.Folder,
+                customCoverKey = "folder:${f.path}",
                 onClick = { nav(Screen.Detail("folder", f.path)) },
+                trailing = {
+                    LabeledIconButton(label = "More", onClick = { dialogs.folderMenu = f }) {
+                        Icon(Icons.Default.MoreVert, "More")
+                    }
+                },
             )
         }
     }

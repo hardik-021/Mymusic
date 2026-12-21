@@ -144,7 +144,7 @@ class Store(ctx: Context) {
         val id = prefs.getLong("last_song_id", -1L)
         if (id <= 0L) return null
         val title = prefs.getString("last_song_title", null)?.takeIf { it.isNotBlank() } ?: return null
-        val artist = prefs.getString("last_song_artist", null)?.takeIf { it.isNotBlank() } ?: "Unknown artist"
+        val artist = MusicWidgetProvider.sanitizeArtist(prefs.getString("last_song_artist", null))
         return LastTrack(id, title, artist)
     }
 

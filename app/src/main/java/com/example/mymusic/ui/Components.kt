@@ -191,7 +191,7 @@ fun MainTopBar(
             .padding(horizontal = Dimens.TopBarHorizontal),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        IconButton(onClick = onMenu) {
+        LabeledIconButton(label = "Menu", onClick = onMenu) {
             Icon(Icons.Default.Menu, contentDescription = "Open menu")
         }
         if (showRecapPill) {
@@ -219,13 +219,13 @@ fun MainTopBar(
             }
         }
         Spacer(Modifier.weight(1f))
-        IconButton(onClick = onThemes) {
+        LabeledIconButton(label = "Skin theme", onClick = onThemes) {
             SkinThemeIcon()
         }
-        IconButton(onClick = onSearch) {
+        LabeledIconButton(label = "Search", onClick = onSearch) {
             Icon(Icons.Default.Search, contentDescription = "Search")
         }
-        IconButton(onClick = onSettings) {
+        LabeledIconButton(label = "Settings", onClick = onSettings) {
             Box {
                 Icon(Icons.Outlined.Settings, contentDescription = "Settings")
                 if (needsAttention) {
@@ -258,7 +258,7 @@ fun TopBar(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (onBack != null) {
-            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
+            LabeledIconButton(label = "Back", onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
         } else {
             Spacer(Modifier.width(Dimens.Space12))
         }
@@ -749,7 +749,7 @@ fun SongRow(
                 )
             }
             if (!selectionMode) {
-                IconButton(onClick = onMore) { Icon(Icons.Default.MoreVert, "More") }
+                LabeledIconButton(label = "More", onClick = onMore) { Icon(Icons.Default.MoreVert, "More") }
             }
         }
     }
@@ -1019,22 +1019,31 @@ fun MiniPlayer(
                     )
                 }
                 Spacer(Modifier.width(Dimens.Space8))
-                Surface(
-                    onClick = vm::togglePlay,
-                    modifier = Modifier.size(40.dp),
-                    shape = AppShapes.Pill,
-                    color = Color.Transparent,
-                    border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f)),
+                val (miniPlayMod, triggerMiniPlay) = rememberButtonLabelAnchor(if (ui.isPlaying) "Pause" else "Play")
+                Box(
+                    modifier = Modifier.size(48.dp).then(miniPlayMod),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = if (ui.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                            contentDescription = "Play/pause",
-                            modifier = Modifier.size(22.dp),
-                        )
+                    Surface(
+                        onClick = {
+                            triggerMiniPlay()
+                            vm.togglePlay()
+                        },
+                        modifier = Modifier.size(40.dp),
+                        shape = AppShapes.Pill,
+                        color = Color.Transparent,
+                        border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f)),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = if (ui.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                                contentDescription = if (ui.isPlaying) "Pause" else "Play",
+                                modifier = Modifier.size(22.dp),
+                            )
+                        }
                     }
                 }
-                IconButton(onClick = onQueue) {
+                LabeledIconButton(label = "Queue", onClick = onQueue) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.QueueMusic,
                         contentDescription = "Queue",

@@ -442,58 +442,85 @@ fun WidgetsScreen(vm: PlayerViewModel, onBack: () -> Unit) {
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    // Widget visual preview
-                    Surface(
-                        shape = AppShapes.SmallCard,
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        border = BorderStroke(Dimens.BorderHairline, MaterialTheme.colorScheme.outlineVariant),
-                        modifier = Modifier.fillMaxWidth(),
+                    // Widget visual preview matching 4x2 Circular layout
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(AppShapes.Card)
+                            .background(
+                                Brush.linearGradient(
+                                    listOf(Color(0xFF0D6A71), Color(0xFF225C5F), Color(0xFF556058)),
+                                ),
+                            )
+                            .padding(Dimens.Space16),
                     ) {
                         Row(
-                            modifier = Modifier.fillMaxWidth().padding(Dimens.Space12),
+                            modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             AlbumArt(
                                 song = ui.current,
                                 version = artVersion,
-                                px = 128,
-                                modifier = Modifier.size(Dimens.SongRowArt),
-                                corner = Dimens.SongRowArtCorner,
+                                px = 192,
+                                modifier = Modifier.size(76.dp),
+                                corner = Dimens.CircleClipRadius,
                             )
-                            Spacer(Modifier.width(Dimens.Space12))
+                            Spacer(Modifier.width(Dimens.Space14))
                             Column(Modifier.weight(1f)) {
                                 Text(
                                     text = ui.current?.title ?: "MyMusic Player",
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
-                                    style = MaterialTheme.typography.titleSmall,
+                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                    color = Color.White,
                                 )
                                 Text(
                                     text = ui.current?.displayArtist() ?: "Ready to play",
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    color = Color.White.copy(alpha = 0.85f),
                                 )
+                                Spacer(Modifier.height(Dimens.Space8))
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(4.dp)
+                                        .clip(AppShapes.Pill)
+                                        .background(Color.White.copy(alpha = 0.30f)),
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth(0.35f)
+                                            .fillMaxHeight()
+                                            .clip(AppShapes.Pill)
+                                            .background(Color.White),
+                                    )
+                                }
+                                Spacer(Modifier.height(Dimens.Space10))
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Icon(Icons.Default.SkipPrevious, null, tint = Color.White)
+                                    Box(
+                                        modifier = Modifier
+                                            .size(40.dp)
+                                            .clip(AppShapes.Pill)
+                                            .background(Color(0xFFF5820D)),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Icon(
+                                            imageVector = if (ui.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                                            contentDescription = null,
+                                            tint = Color.White,
+                                            modifier = Modifier.size(22.dp),
+                                        )
+                                    }
+                                    Icon(Icons.Default.SkipNext, null, tint = Color.White)
+                                }
                             }
-                            Icon(Icons.Default.SkipPrevious, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Spacer(Modifier.width(Dimens.Space8))
-                            Box(
-                                modifier = Modifier
-                                    .size(36.dp)
-                                    .clip(AppShapes.Pill)
-                                    .background(MaterialTheme.colorScheme.primary),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Icon(
-                                    imageVector = if (ui.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onPrimary,
-                                    modifier = Modifier.size(20.dp),
-                                )
-                            }
-                            Spacer(Modifier.width(Dimens.Space8))
-                            Icon(Icons.Default.SkipNext, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
 

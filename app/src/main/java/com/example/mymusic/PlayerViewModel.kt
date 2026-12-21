@@ -329,7 +329,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                 }.isSuccess
             }
             if (ok) store.updateSettings { it.copy(bgVersion = it.bgVersion + 1) }
-            else _status.tryEmit("Couldn't read that image")
+            else _status.tryEmit("Couldn't open that picture. Try another one.")
         }
     }
 
@@ -342,8 +342,8 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
             val res = withContext(Dispatchers.IO) { RingtoneSetter.setAsRingtone(ctx, song) }
             res.onSuccess {
                 _status.tryEmit("Ringtone set to ${song.title}")
-            }.onFailure { err ->
-                _status.tryEmit("Couldn't set ringtone: ${err.message ?: err.javaClass.simpleName}")
+            }.onFailure {
+                _status.tryEmit("Couldn't set this song as your ringtone.")
             }
         }
     }
@@ -415,20 +415,90 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         a?.invoke()
     }
 
-    fun embedArtwork(image: Uri, targets: List<Song>, square: Boolean) {
+    fun saveCroppedSongCover(song: Song, jpeg: ByteArray) {
         viewModelScope.launch {
-            _busy.value = "Preparing image…"
-            val jpeg = withContext(Dispatchers.IO) {
-                runCatching { TagWriter.prepareJpeg(ctx, image, square) }.getOrNull()
+            _busy.value = "Saving cover…"
+            val canEmbed = withContext(Dispatchers.IO) {
+                runCatching { TagWriter.supportsEmbeddedCover(ctx, song) }.getOrDefault(false)
             }
             _busy.value = null
-            if (jpeg == null) { _status.tryEmit("Couldn't read that image"); return@launch }
-            requestWrite(targets) { runEdit(targets, TagEdit(cover = jpeg)) }
+            if (canEmbed) {
+                requestWrite(listOf(song)) { runEdit(listOf(song), TagEdit(cover = jpeg)) }
+            } else {
+                val ok = withContext(Dispatchers.IO) {
+                    runCatching { com.example.mymusic.ui.ArtLoader.saveSongCover(ctx, song.id, jpeg) }.isSuccess
+                }
+                if (ok) {
+                    refreshArtworkEverywhere(setOf(song.id), null)
+                    _status.tryEmit("Cover saved inside app")
+                } else {
+                    _status.tryEmit("Couldn't save cover for this song.")
+                }
+            }
+        }
+    }
+
+    fun saveCollectionCover(coverKey: String, jpeg: ByteArray) {
+        viewModelScope.launch {
+            val ok = withContext(Dispatchers.IO) {
+                runCatching { com.example.mymusic.ui.ArtLoader.saveCollectionCover(ctx, coverKey, jpeg) }.isSuccess
+            }
+            if (ok) {
+                _artVersion.value += 1
+                PlaybackService.notifyLibraryChanged(ctx, _artVersion.value)
+                _status.tryEmit("Cover saved")
+            } else {
+                _status.tryEmit("Couldn't save that cover.")
+            }
+        }
+    }
+
+    fun removeCollectionCover(coverKey: String) {
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) {
+                runCatching { com.example.mymusic.ui.ArtLoader.removeCollectionCover(ctx, coverKey) }
+            }
+            _artVersion.value += 1
+            PlaybackService.notifyLibraryChanged(ctx, _artVersion.value)
+            _status.tryEmit("Cover removed")
         }
     }
 
     fun editTags(song: Song, edit: TagEdit) {
         requestWrite(listOf(song)) { runEdit(listOf(song), edit) }
+    }
+
+    private fun refreshArtworkEverywhere(targetIds: Set<Long>, edit: TagEdit?) {
+        val c = controller
+        val curId = c?.currentMediaItem?.mediaId?.toLongOrNull()
+        _artVersion.value += 1
+        val av = _artVersion.value
+        PlaybackService.artVersion = av
+        if (c != null) {
+            val curIdx = c.currentMediaItemIndex
+            for (i in 0 until c.mediaItemCount) {
+                val id = c.getMediaItemAt(i).mediaId.toLongOrNull() ?: continue
+                if (id in targetIds) {
+                    val base = byIdAll.value[id] ?: continue
+                    val updated = if (edit != null) {
+                        base.copy(
+                            title = edit.title?.trim()?.ifBlank { base.displayName.substringBeforeLast('.') } ?: base.title,
+                            artist = edit.artist?.trim()?.ifBlank { "Unknown artist" } ?: base.artist,
+                            album = edit.album?.trim()?.ifBlank { "Unknown album" } ?: base.album,
+                        )
+                    } else base
+                    if (id == curId) store.saveLastTrack(updated.id, updated.title, updated.artist)
+                    if (i == curIdx && c.isPlaying) {
+                        val pos = c.currentPosition
+                        c.replaceMediaItem(i, updated.toMediaItem(av))
+                        c.seekTo(i, pos)
+                    } else {
+                        c.replaceMediaItem(i, updated.toMediaItem(av))
+                    }
+                }
+            }
+        }
+        PlaybackService.notifyLibraryChanged(ctx, av)
     }
 
     private fun runEdit(targets: List<Song>, edit: TagEdit) {
@@ -439,15 +509,17 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                 Triple(c.currentMediaItemIndex, c.currentPosition, c.isPlaying) else null
             if (resume != null) c?.stop() // don't rewrite a file the player has open
 
-            var ok = 0
+            var okEmbedded = 0
+            var okInApp = 0
             var failed = 0
-            var firstError: String? = null
             withContext(Dispatchers.IO) {
                 targets.forEachIndexed { i, song ->
-                    _busy.value = "Saving ${i + 1}/${targets.size}…"
+                    _busy.value = if (targets.size == 1) "Saving…" else "Saving ${i + 1}/${targets.size}…"
                     TagWriter.write(ctx, song, edit)
-                        .onSuccess { ok++ }
-                        .onFailure { failed++; if (firstError == null) firstError = it.message ?: it.javaClass.simpleName }
+                        .onSuccess { outcome ->
+                            if (outcome == CoverWriteOutcome.SAVED_IN_APP) okInApp++ else okEmbedded++
+                        }
+                        .onFailure { failed++ }
                 }
             }
             _busy.value = null
@@ -471,9 +543,14 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                 if (resume.third) c.play()
             }
             PlaybackService.notifyLibraryChanged(ctx, av)
+            val isCoverOnly = edit.cover != null && edit.title == null && edit.artist == null
             _status.tryEmit(
-                if (failed == 0) "Saved into $ok file${if (ok == 1) "" else "s"}"
-                else "Saved $ok, failed $failed: $firstError"
+                when {
+                    failed == 0 && okInApp > 0 -> "Cover saved inside app"
+                    failed == 0 && isCoverOnly -> "Cover saved"
+                    failed == 0 -> "Saved changes"
+                    else -> "Couldn't save changes to this song file."
+                }
             )
             delay(1200)
             loadLibrary()

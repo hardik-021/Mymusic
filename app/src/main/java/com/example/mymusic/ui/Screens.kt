@@ -342,39 +342,42 @@ private fun Main(
         navBarBottomInset + Dimens.Space16
     }
 
-    ModalNavigationDrawer(
-        drawerState = drawerState,
-        gesturesEnabled = !showNow && stack.size == 1,
-        drawerContent = {
-            AppSideDrawerSheet(
-                settings = settings,
-                monthName = monthName,
-                hasRecap = hasRecap,
-                needsAttention = needsAttention,
-                eqPreset = eqPresetLabel,
-                sleepRemainingMs = sleep,
-                onLibrary = {
-                    scope.launch { drawerState.close() }
-                    if (stack.size > 1) {
-                        stack.clear()
-                        stack.add(Screen.Home)
-                    }
-                },
-                onSettings = { scope.launch { drawerState.close() }; navigate(Screen.Settings) },
-                onRecap = { scope.launch { drawerState.close() }; navigate(Screen.Recap) },
-                onEqualizer = { scope.launch { drawerState.close() }; showEqSheet = true },
-                onSleepTimer = { scope.launch { drawerState.close() }; showSleepSheet = true },
-                onBatteryHelp = { scope.launch { drawerState.close() }; navigate(Screen.BatteryHelp) },
-                onThemes = { scope.launch { drawerState.close() }; navigate(Screen.Themes) },
-                onWidgets = { scope.launch { drawerState.close() }; navigate(Screen.Widgets) },
-                onTransfer = { scope.launch { drawerState.close() }; navigate(Screen.Transfer) },
-                onBadges = { scope.launch { drawerState.close() }; navigate(Screen.Badges) },
-                onBackupRestore = { scope.launch { drawerState.close() }; showBackupSheet = true },
-                onAbout = { scope.launch { drawerState.close() }; navigate(Screen.About) },
-            )
-        },
-    ) {
-        Box(Modifier.fillMaxSize()) {
+    val labelController = remember { ButtonLabelController() }
+
+    CompositionLocalProvider(LocalButtonLabelController provides labelController) {
+        ModalNavigationDrawer(
+            drawerState = drawerState,
+            gesturesEnabled = !showNow && stack.size == 1,
+            drawerContent = {
+                AppSideDrawerSheet(
+                    settings = settings,
+                    monthName = monthName,
+                    hasRecap = hasRecap,
+                    needsAttention = needsAttention,
+                    eqPreset = eqPresetLabel,
+                    sleepRemainingMs = sleep,
+                    onLibrary = {
+                        scope.launch { drawerState.close() }
+                        if (stack.size > 1) {
+                            stack.clear()
+                            stack.add(Screen.Home)
+                        }
+                    },
+                    onSettings = { scope.launch { drawerState.close() }; navigate(Screen.Settings) },
+                    onRecap = { scope.launch { drawerState.close() }; navigate(Screen.Recap) },
+                    onEqualizer = { scope.launch { drawerState.close() }; showEqSheet = true },
+                    onSleepTimer = { scope.launch { drawerState.close() }; showSleepSheet = true },
+                    onBatteryHelp = { scope.launch { drawerState.close() }; navigate(Screen.BatteryHelp) },
+                    onThemes = { scope.launch { drawerState.close() }; navigate(Screen.Themes) },
+                    onWidgets = { scope.launch { drawerState.close() }; navigate(Screen.Widgets) },
+                    onTransfer = { scope.launch { drawerState.close() }; navigate(Screen.Transfer) },
+                    onBadges = { scope.launch { drawerState.close() }; navigate(Screen.Badges) },
+                    onBackupRestore = { scope.launch { drawerState.close() }; showBackupSheet = true },
+                    onAbout = { scope.launch { drawerState.close() }; navigate(Screen.About) },
+                )
+            },
+        ) {
+            Box(Modifier.fillMaxSize()) {
             CompositionLocalProvider(LocalBottomContentPadding provides bottomClearance) {
                 Scaffold(
                     containerColor = Color.Transparent,
@@ -493,25 +496,15 @@ private fun Main(
                 }
             }
 
-            // Render SnackbarHost at the top layer so snackbars are visible over NowPlaying too
-            SnackbarHost(
+            // Glassmorphism notices anchored near the top so play controls stay uncovered
+            GlassNoticeHost(
                 hostState = snack,
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(
-                        bottom = if (showNow) Dimens.Space16
-                        else (bottomClearance - Dimens.Space8).coerceAtLeast(Dimens.Space8),
-                    )
-                    .navigationBarsPadding(),
-            ) { data ->
-                Snackbar(
-                    snackbarData = data,
-                    shape = AppShapes.SmallCard,
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    contentColor = MaterialTheme.colorScheme.onSurface,
-                    actionColor = MaterialTheme.colorScheme.primary,
-                )
-            }
+                inNowPlaying = showNow && ui.current != null,
+                modifier = Modifier.align(Alignment.TopCenter),
+            )
+
+            // 1-second glassmorphism button name labels above tapped icon-only buttons
+            ButtonLabelOverlay(labelController)
 
             if (showEqSheet) {
                 EqualizerDialog(
@@ -546,5 +539,6 @@ private fun Main(
                 LoadingState(message = msg, scrim = true)
             }
         }
+    }
     }
 }

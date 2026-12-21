@@ -12,7 +12,6 @@ import android.graphics.BitmapShader
 import android.graphics.Canvas
 import android.graphics.Matrix
 import android.graphics.Paint
-import android.graphics.RectF
 import android.graphics.Shader
 import android.provider.MediaStore
 import android.widget.RemoteViews
@@ -22,7 +21,7 @@ import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.max
 
-/** Home-screen widget showing cover art, song title, and play/pause/skip controls. */
+/** Home-screen 4x2 circular widget showing cover art, song info, progress bar, and playback controls. */
 class MusicWidgetProvider : AppWidgetProvider() {
 
     data class WidgetState(
@@ -31,6 +30,8 @@ class MusicWidgetProvider : AppWidgetProvider() {
         val artist: String,
         val isPlaying: Boolean,
         val artVersion: Int = 0,
+        val positionMs: Long = 0L,
+        val durationMs: Long = 0L,
     )
 
     companion object {
@@ -44,6 +45,21 @@ class MusicWidgetProvider : AppWidgetProvider() {
         private var cachedKey: String? = null
         @Volatile
         private var cachedCover: Bitmap? = null
+
+        fun hasActiveWidgets(ctx: Context): Boolean {
+            val appCtx = ctx.applicationContext
+            val mgr = AppWidgetManager.getInstance(appCtx) ?: return false
+            return mgr.getAppWidgetIds(ComponentName(appCtx, MusicWidgetProvider::class.java)).isNotEmpty()
+        }
+
+        fun sanitizeArtist(raw: String?): String {
+            val t = raw?.trim().orEmpty()
+            return if (t.isBlank() || t.equals("<unknown>", true) || t.equals("none", true) || t.equals("null", true)) {
+                "Unknown artist"
+            } else {
+                t
+            }
+        }
 
         fun refreshAll(ctx: Context, state: WidgetState? = null) {
             val appCtx = ctx.applicationContext
@@ -65,7 +81,7 @@ class MusicWidgetProvider : AppWidgetProvider() {
             val last = if (live == null) Store.get(ctx).getLastTrack() else null
             val artVersion = PlaybackService.artVersion
             val resolved = live ?: last?.let {
-                WidgetState(it.songId, it.title, it.artist, isPlaying = false, artVersion = artVersion)
+                WidgetState(it.songId, it.title, sanitizeArtist(it.artist), isPlaying = false, artVersion = artVersion)
             }
 
             val songId = resolved?.songId ?: -1L
@@ -73,7 +89,7 @@ class MusicWidgetProvider : AppWidgetProvider() {
             val cacheKey = if (songId > 0L) "$songId:${resolved!!.artVersion}" else null
             val fastCover = if (cacheKey != null && cacheKey == cachedKey) cachedCover else null
 
-            // Immediately update title, artist, and play/pause button state on main thread.
+            // Immediately update text, progress, and button states on main thread.
             mgr.updateAppWidget(ids, buildRemoteViews(ctx, resolved, fastCover, hasActiveSession = hasLive))
 
             if (songId <= 0L || fastCover != null) {
@@ -84,14 +100,14 @@ class MusicWidgetProvider : AppWidgetProvider() {
             artExecutor.execute {
                 try {
                     val mediaUri = ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, songId)
-                    val raw = ArtLoader.load(ctx, songId, mediaUri, resolved!!.artVersion, 160)
-                    val rounded = raw?.let { cropRounded(it, 160, 24f) }
+                    val raw = ArtLoader.load(ctx, songId, mediaUri, resolved!!.artVersion, 224)
+                    val circled = raw?.let { cropCircle(it, 224) }
                     cachedKey = cacheKey
-                    cachedCover = rounded
+                    cachedCover = circled
                     if (seq == updateSeq.get()) {
                         mgr.updateAppWidget(
                             ids,
-                            buildRemoteViews(ctx, resolved, rounded, hasActiveSession = hasLive),
+                            buildRemoteViews(ctx, resolved, circled, hasActiveSession = hasLive),
                         )
                     }
                 } finally {
@@ -108,7 +124,15 @@ class MusicWidgetProvider : AppWidgetProvider() {
         ): RemoteViews {
             val rv = RemoteViews(ctx.packageName, R.layout.widget_player)
             rv.setTextViewText(R.id.widget_title, state?.title ?: ctx.getString(R.string.widget_empty_title))
-            rv.setTextViewText(R.id.widget_artist, state?.artist ?: ctx.getString(R.string.widget_empty_subtitle))
+            rv.setTextViewText(
+                R.id.widget_artist,
+                if (state != null) sanitizeArtist(state.artist) else ctx.getString(R.string.widget_empty_subtitle),
+            )
+
+            val dur = state?.durationMs ?: 0L
+            val pos = state?.positionMs ?: 0L
+            val permille = if (dur > 0L) ((pos.toDouble() / dur.toDouble()) * 1000.0).toInt().coerceIn(0, 1000) else 0
+            rv.setProgressBar(R.id.widget_progress, 1000, permille, false)
 
             val playing = state?.isPlaying == true
             rv.setImageViewResource(
@@ -156,7 +180,7 @@ class MusicWidgetProvider : AppWidgetProvider() {
             )
         }
 
-        private fun cropRounded(src: Bitmap, sizePx: Int, radiusPx: Float): Bitmap {
+        private fun cropCircle(src: Bitmap, sizePx: Int): Bitmap {
             val out = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
             val canvas = Canvas(out)
             val shader = BitmapShader(src, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
@@ -169,7 +193,8 @@ class MusicWidgetProvider : AppWidgetProvider() {
             }
             shader.setLocalMatrix(matrix)
             val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.shader = shader }
-            canvas.drawRoundRect(RectF(0f, 0f, sizePx.toFloat(), sizePx.toFloat()), radiusPx, radiusPx, paint)
+            val r = sizePx / 2f
+            canvas.drawCircle(r, r, r, paint)
             return out
         }
     }

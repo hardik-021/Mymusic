@@ -262,6 +262,8 @@ fun NowPlaying(
     val baseContent = if (effectiveDark) Color.White else AppColors.LightPlayerText
     val secondaryContent = baseContent.copy(alpha = 0.65f)
     val accent = if (effectiveDark) AppColors.DarkTurquoisePrimary else AppColors.LightTurquoisePrimary
+    val coverPalette by rememberCoverPalette(song, artVersion)
+    val dynamicBrush = rememberAnimatedPlayerBrush(style, coverPalette)
 
     val cfg = LocalConfiguration.current
     val isLandscape = cfg.screenWidthDp > cfg.screenHeightDp
@@ -302,12 +304,12 @@ fun NowPlaying(
                     )
                 },
         ) {
-            // Animated style backdrop crossfade
+            // Animated cover-palette backdrop (colors only, never raw cover image)
             AnimatedContent(
                 targetState = style to hasCustomBg,
                 transitionSpec = { fadeIn(tween(260)) togetherWith fadeOut(tween(220)) },
                 label = "playerStyleBg",
-            ) { (targetStyle, customBg) ->
+            ) { (_, customBg) ->
                 if (customBg && bgImage != null) {
                     Box(Modifier.fillMaxSize()) {
                         Image(bgImage!!.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
@@ -325,7 +327,7 @@ fun NowPlaying(
                     Box(
                         Modifier
                             .fillMaxSize()
-                            .background(playerStyleBackgroundBrush(targetStyle)),
+                            .background(dynamicBrush),
                     )
                 }
             }
@@ -342,6 +344,7 @@ fun NowPlaying(
                         handleColor = baseContent.copy(alpha = Dimens.AlphaDragHandle),
                         baseContent = baseContent,
                         showLyrics = showLyrics,
+                        coverPalette = coverPalette,
                         onSelectLyrics = { showLyrics = it },
                         onClose = onClose,
                         onOpenThemePicker = { showThemePicker = true },
@@ -637,6 +640,7 @@ private fun NowPlayingTopBar(
     handleColor: Color,
     baseContent: Color,
     showLyrics: Boolean,
+    coverPalette: CoverPaletteColors?,
     onSelectLyrics: (Boolean) -> Unit,
     onClose: () -> Unit,
     onOpenThemePicker: () -> Unit,
@@ -655,16 +659,16 @@ private fun NowPlayingTopBar(
                 .clip(AppShapes.Pill)
                 .background(handleColor),
         )
-        Box(
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(64.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconButton(
+            LabeledIconButton(
+                label = "Collapse",
                 onClick = onClose,
-                modifier = Modifier
-                    .align(Alignment.CenterStart)
-                    .size(48.dp),
+                modifier = Modifier.size(48.dp),
             ) {
                 Icon(
                     imageVector = Icons.Default.KeyboardArrowDown,
@@ -675,9 +679,9 @@ private fun NowPlayingTopBar(
             }
 
             Row(
-                modifier = Modifier.align(Alignment.Center),
+                modifier = Modifier.weight(1f),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally),
             ) {
                 Box(
                     modifier = Modifier
@@ -724,16 +728,15 @@ private fun NowPlayingTopBar(
             }
 
             Row(
-                modifier = Modifier.align(Alignment.CenterEnd),
                 verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(Dimens.Space4),
             ) {
-                IconButton(
+                NowPlayingThemeButton(
+                    coverPalette = coverPalette,
                     onClick = onOpenThemePicker,
-                    modifier = Modifier.size(48.dp),
-                ) {
-                    ShirtThemeIcon(tint = baseContent, modifier = Modifier.size(28.dp))
-                }
-                IconButton(
+                )
+                LabeledIconButton(
+                    label = "More options",
                     onClick = onMore,
                     modifier = Modifier.size(48.dp),
                 ) {
@@ -960,35 +963,38 @@ private fun NowPlayingActionIconRow(
         horizontalArrangement = Arrangement.SpaceEvenly,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        IconButton(onClick = onToggleFavorite) {
+        LabeledIconButton(
+            label = if (isFavorite) "Remove favorite" else "Favorite",
+            onClick = onToggleFavorite,
+        ) {
             Icon(
                 imageVector = if (isFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
                 contentDescription = if (isFavorite) "Remove from favorites" else "Add to favorites",
                 tint = if (isFavorite) AppColors.FavoriteHeart else baseContent.copy(alpha = 0.85f),
             )
         }
-        IconButton(onClick = onAddToPlaylist) {
+        LabeledIconButton(label = "Add to playlist", onClick = onAddToPlaylist) {
             Icon(
                 imageVector = Icons.AutoMirrored.Filled.PlaylistAdd,
                 contentDescription = "Add to playlist",
                 tint = baseContent.copy(alpha = 0.85f),
             )
         }
-        IconButton(onClick = onEqualizer) {
+        LabeledIconButton(label = "Equalizer", onClick = onEqualizer) {
             Icon(
                 imageVector = Icons.Default.Equalizer,
                 contentDescription = "Equalizer",
                 tint = if (EqEngine.enabled) accent else baseContent.copy(alpha = 0.85f),
             )
         }
-        IconButton(onClick = onSleep) {
+        LabeledIconButton(label = "Sleep timer", onClick = onSleep) {
             Icon(
                 imageVector = Icons.Default.Bedtime,
                 contentDescription = if (sleepRemaining != null) "Sleep timer (${fmtTime(sleepRemaining)})" else "Sleep timer",
                 tint = if (sleepRemaining != null) accent else baseContent.copy(alpha = 0.85f),
             )
         }
-        IconButton(onClick = onQueue) {
+        LabeledIconButton(label = "Queue", onClick = onQueue) {
             Icon(
                 imageVector = Icons.AutoMirrored.Filled.QueueMusic,
                 contentDescription = "Queue",
@@ -1023,7 +1029,7 @@ private fun NowPlayingScrubRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Dimens.Space6),
     ) {
-        IconButton(onClick = { onStep(-10_000L) }) {
+        LabeledIconButton(label = "Back 10s", onClick = { onStep(-10_000L) }) {
             Icon(Icons.Default.Replay10, "Rewind 10 seconds", tint = baseContent.copy(alpha = 0.90f))
         }
         TimeScrubber(
@@ -1041,7 +1047,7 @@ private fun NowPlayingScrubRow(
             pillContentColor = pillFg,
             pillBorderColor = baseContent.copy(alpha = 0.16f),
         )
-        IconButton(onClick = { onStep(10_000L) }) {
+        LabeledIconButton(label = "Forward 10s", onClick = { onStep(10_000L) }) {
             Icon(Icons.Default.Forward10, "Forward 10 seconds", tint = baseContent.copy(alpha = 0.90f))
         }
     }
@@ -1082,14 +1088,14 @@ private fun NowPlayingTransportRow(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        IconButton(onClick = onToggleShuffle) {
+        LabeledIconButton(label = "Shuffle", onClick = onToggleShuffle) {
             Icon(
                 imageVector = Icons.Default.Shuffle,
                 contentDescription = "Shuffle",
                 tint = if (shuffle) accent else secondaryContent,
             )
         }
-        IconButton(onClick = onPrev) {
+        LabeledIconButton(label = "Previous", onClick = onPrev) {
             Icon(
                 imageVector = Icons.Default.SkipPrevious,
                 contentDescription = "Previous",
@@ -1097,9 +1103,13 @@ private fun NowPlayingTransportRow(
                 modifier = Modifier.size(Dimens.SkipButtonIcon),
             )
         }
+        val (playAnchorMod, triggerPlayLabel) = rememberButtonLabelAnchor(if (isPlaying) "Pause" else "Play")
         Surface(
-            onClick = onTogglePlay,
-            modifier = Modifier.size(Dimens.PlayButtonSize),
+            onClick = {
+                triggerPlayLabel()
+                onTogglePlay()
+            },
+            modifier = Modifier.size(Dimens.PlayButtonSize).then(playAnchorMod),
             shape = CircleShape,
             color = playContainer,
             contentColor = playContent,
@@ -1114,7 +1124,7 @@ private fun NowPlayingTransportRow(
                 )
             }
         }
-        IconButton(onClick = onNext) {
+        LabeledIconButton(label = "Next", onClick = onNext) {
             Icon(
                 imageVector = Icons.Default.SkipNext,
                 contentDescription = "Next",
@@ -1122,7 +1132,14 @@ private fun NowPlayingTransportRow(
                 modifier = Modifier.size(Dimens.SkipButtonIcon),
             )
         }
-        IconButton(onClick = onCycleRepeat) {
+        LabeledIconButton(
+            label = when (repeat) {
+                Player.REPEAT_MODE_ONE -> "Repeat one"
+                Player.REPEAT_MODE_ALL -> "Repeat all"
+                else -> "Repeat"
+            },
+            onClick = onCycleRepeat,
+        ) {
             Icon(
                 imageVector = if (repeat == Player.REPEAT_MODE_ONE) Icons.Default.RepeatOne else Icons.Default.Repeat,
                 contentDescription = "Repeat",

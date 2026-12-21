@@ -119,7 +119,8 @@ fun RecapScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
-                        IconButton(
+                        LabeledIconButton(
+                            label = "Previous month",
                             onClick = { if (monthIdx + 1 < months.size) selectedMonth = months[monthIdx + 1] },
                             enabled = monthIdx + 1 < months.size,
                         ) {
@@ -129,7 +130,8 @@ fun RecapScreen(
                             text = recap.label,
                             style = MaterialTheme.typography.titleLarge,
                         )
-                        IconButton(
+                        LabeledIconButton(
+                            label = "Next month",
                             onClick = { if (monthIdx > 0) selectedMonth = months[monthIdx - 1] },
                             enabled = monthIdx > 0,
                         ) {

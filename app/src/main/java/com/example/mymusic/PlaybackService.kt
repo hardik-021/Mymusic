@@ -45,7 +45,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.concurrent.Executors
@@ -76,6 +78,7 @@ class PlaybackService : MediaSessionService() {
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var bitmapExecutor: ListeningExecutorService? = null
     private var loadJob: Job? = null
+    private var widgetTickerJob: Job? = null
     private var playStartedAtElapsedMs: Long? = null
 
     @OptIn(UnstableApi::class)
@@ -135,9 +138,12 @@ class PlaybackService : MediaSessionService() {
                     if (playStartedAtElapsedMs == null) {
                         playStartedAtElapsedMs = SystemClock.elapsedRealtime()
                     }
+                    startWidgetTicker()
                 } else {
                     flushActiveListeningTime()
                     playStartedAtElapsedMs = null
+                    widgetTickerJob?.cancel()
+                    widgetTickerJob = null
                 }
                 syncWidget()
             }
@@ -282,14 +288,29 @@ class PlaybackService : MediaSessionService() {
         val item = p.currentMediaItem ?: return null
         val id = item.mediaId.toLongOrNull() ?: return null
         val title = item.mediaMetadata.title?.toString()?.takeIf { it.isNotBlank() } ?: "MyMusic"
-        val artist = item.mediaMetadata.artist?.toString()?.takeIf { it.isNotBlank() } ?: "Unknown artist"
+        val artist = MusicWidgetProvider.sanitizeArtist(item.mediaMetadata.artist?.toString())
         return MusicWidgetProvider.WidgetState(
             songId = id,
             title = title,
             artist = artist,
             isPlaying = p.isPlaying,
             artVersion = artVersion,
+            positionMs = p.currentPosition.coerceAtLeast(0L),
+            durationMs = p.duration.coerceAtLeast(0L),
         )
+    }
+
+    private fun startWidgetTicker() {
+        widgetTickerJob?.cancel()
+        widgetTickerJob = serviceScope.launch {
+            while (isActive) {
+                delay(2000L)
+                if (session?.player?.isPlaying != true) break
+                if (MusicWidgetProvider.hasActiveWidgets(this@PlaybackService)) {
+                    syncWidget()
+                }
+            }
+        }
     }
 
     fun syncWidget() {
@@ -411,6 +432,8 @@ class PlaybackService : MediaSessionService() {
         playStartedAtElapsedMs = null
         val last = currentWidgetState()?.copy(isPlaying = false)
         if (active === this) active = null
+        widgetTickerJob?.cancel()
+        widgetTickerJob = null
         serviceScope.cancel()
         bitmapExecutor?.shutdownNow()
         bitmapExecutor = null

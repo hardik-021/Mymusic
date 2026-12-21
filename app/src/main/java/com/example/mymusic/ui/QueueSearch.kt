@@ -273,7 +273,7 @@ fun QueueScreen(vm: PlayerViewModel, ui: PlayerUi, artVersion: Int, onBack: () -
                                 onMore = { menuIndex = liveIndex },
                                 trailing = {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
-                                        IconButton(onClick = { menuIndex = liveIndex }) {
+                                        LabeledIconButton(label = "More", onClick = { menuIndex = liveIndex }) {
                                             Icon(Icons.Default.MoreVert, "More")
                                         }
                                         Box(
@@ -478,7 +478,7 @@ fun SearchScreen(
             leadingIcon = { Icon(Icons.Default.Search, null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
             trailingIcon = {
                 if (q.isNotEmpty()) {
-                    IconButton(onClick = { q = "" }) {
+                    LabeledIconButton(label = "Clear", onClick = { q = "" }) {
                         Icon(Icons.Default.Close, "Clear search")
                     }
                 }
@@ -586,7 +586,7 @@ fun SearchScreen(
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
-                                IconButton(onClick = { removeRecent(item) }) {
+                                LabeledIconButton(label = "Remove", onClick = { removeRecent(item) }) {
                                     Icon(
                                         imageVector = Icons.Default.Close,
                                         contentDescription = "Remove recent search",

@@ -24,6 +24,7 @@ import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
@@ -33,21 +34,74 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
+import androidx.palette.graphics.Palette
 import com.example.mymusic.Song
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
 
-/** Reads the artwork stored INSIDE the audio file (the same art other players see). */
+@Immutable
+data class CoverPaletteColors(
+    val dominant: Color,
+    val darkMuted: Color,
+    val vibrant: Color,
+    val lightVibrant: Color,
+)
+
+/** Reads song artwork (app-stored fallback first, then audio-file tags) and custom collection covers. */
 object ArtLoader {
     private val cache = object : LruCache<String, Bitmap>(32 * 1024 * 1024) {
         override fun sizeOf(key: String, value: Bitmap) = value.byteCount
+    }
+
+    private fun songCoverFile(ctx: Context, songId: Long): File =
+        File(File(ctx.filesDir, "song_covers").apply { mkdirs() }, "$songId.jpg")
+
+    private fun collectionCoverFile(ctx: Context, coverKey: String): File {
+        val hash = MessageDigest.getInstance("SHA-256")
+            .digest(coverKey.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+            .take(32)
+        return File(File(ctx.filesDir, "custom_covers").apply { mkdirs() }, "$hash.jpg")
+    }
+
+    fun saveSongCover(ctx: Context, songId: Long, jpeg: ByteArray) {
+        songCoverFile(ctx, songId).writeBytes(jpeg)
+    }
+
+    fun removeSongCover(ctx: Context, songId: Long) {
+        val f = songCoverFile(ctx, songId)
+        if (f.exists()) f.delete()
+    }
+
+    fun saveCollectionCover(ctx: Context, coverKey: String, jpeg: ByteArray) {
+        collectionCoverFile(ctx, coverKey).writeBytes(jpeg)
+    }
+
+    fun removeCollectionCover(ctx: Context, coverKey: String) {
+        val f = collectionCoverFile(ctx, coverKey)
+        if (f.exists()) f.delete()
+    }
+
+    fun hasCollectionCover(ctx: Context, coverKey: String): Boolean =
+        collectionCoverFile(ctx, coverKey).let { it.exists() && it.length() > 0L }
+
+    fun loadCollectionCover(ctx: Context, coverKey: String, version: Int, px: Int): Bitmap? {
+        val key = "col:$coverKey:$version:$px"
+        cache.get(key)?.let { return it }
+        val f = collectionCoverFile(ctx, coverKey)
+        if (!f.exists() || f.length() <= 0L) return null
+        val bmp = decodeFileSampled(f.path, px)
+        bmp?.let { cache.put(key, it) }
+        return bmp
     }
 
     fun load(ctx: Context, song: Song, version: Int, px: Int): Bitmap? =
@@ -57,14 +111,21 @@ object ArtLoader {
         val key = "$songId:$version:$px"
         cache.get(key)?.let { return it }
         var bmp: Bitmap? = null
-        val r = MediaMetadataRetriever()
-        try {
-            r.setDataSource(ctx, uri)
-            val bytes = r.embeddedPicture
-            if (bytes != null) bmp = decode(bytes, px)
-        } catch (e: Exception) {
-        } finally {
-            runCatching { r.release() }
+
+        val internalCover = songCoverFile(ctx, songId)
+        if (internalCover.exists() && internalCover.length() > 0L) {
+            bmp = decodeFileSampled(internalCover.path, px)
+        }
+        if (bmp == null) {
+            val r = MediaMetadataRetriever()
+            try {
+                r.setDataSource(ctx, uri)
+                val bytes = r.embeddedPicture
+                if (bytes != null) bmp = decode(bytes, px)
+            } catch (_: Exception) {
+            } finally {
+                runCatching { r.release() }
+            }
         }
         if (bmp == null) {
             bmp = runCatching { ctx.contentResolver.loadThumbnail(uri, Size(px, px), null) }.getOrNull()
@@ -83,12 +144,47 @@ object ArtLoader {
         return bmp
     }
 
+    fun extractPalette(bmp: Bitmap?): CoverPaletteColors? {
+        if (bmp == null || bmp.isRecycled) return null
+        val p = runCatching { Palette.from(bmp).maximumColorCount(12).generate() }.getOrNull() ?: return null
+        val domRgb = p.darkVibrantSwatch?.rgb
+            ?: p.vibrantSwatch?.rgb
+            ?: p.dominantSwatch?.rgb
+            ?: return null
+        val darkMutedRgb = p.darkMutedSwatch?.rgb
+            ?: p.mutedSwatch?.rgb
+            ?: p.dominantSwatch?.rgb
+            ?: domRgb
+        val vibrantRgb = p.vibrantSwatch?.rgb
+            ?: p.lightVibrantSwatch?.rgb
+            ?: p.dominantSwatch?.rgb
+            ?: domRgb
+        val lightVibrantRgb = p.lightVibrantSwatch?.rgb
+            ?: p.lightMutedSwatch?.rgb
+            ?: vibrantRgb
+        return CoverPaletteColors(
+            dominant = Color(domRgb),
+            darkMuted = Color(darkMutedRgb),
+            vibrant = Color(vibrantRgb),
+            lightVibrant = Color(lightVibrantRgb),
+        )
+    }
+
     private fun decode(bytes: ByteArray, px: Int): Bitmap? {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
         var sample = 1
         while (bounds.outWidth / (sample * 2) >= px && bounds.outHeight / (sample * 2) >= px) sample *= 2
         return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample })
+    }
+
+    private fun decodeFileSampled(path: String, px: Int): Bitmap? {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(path, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+        var sample = 1
+        while (bounds.outWidth / (sample * 2) >= px && bounds.outHeight / (sample * 2) >= px) sample *= 2
+        return BitmapFactory.decodeFile(path, BitmapFactory.Options().apply { inSampleSize = sample })
     }
 }
 
@@ -103,6 +199,28 @@ fun rememberArt(song: Song?, version: Int, px: Int): State<Bitmap?> {
 }
 
 @Composable
+fun rememberCollectionArt(coverKey: String?, version: Int, px: Int): State<Bitmap?> {
+    val ctx = LocalContext.current
+    val state = remember(coverKey, version) { mutableStateOf<Bitmap?>(null) }
+    LaunchedEffect(coverKey, version) {
+        state.value = if (coverKey == null) null else withContext(Dispatchers.IO) {
+            ArtLoader.loadCollectionCover(ctx, coverKey, version, px)
+        }
+    }
+    return state
+}
+
+@Composable
+fun rememberCoverPalette(song: Song?, version: Int): State<CoverPaletteColors?> {
+    val bmp by rememberArt(song, version, 128)
+    val state = remember(song?.id, version) { mutableStateOf<CoverPaletteColors?>(null) }
+    LaunchedEffect(song?.id, version, bmp) {
+        state.value = withContext(Dispatchers.Default) { ArtLoader.extractPalette(bmp) }
+    }
+    return state
+}
+
+@Composable
 fun rememberCustomBg(version: Int): State<Bitmap?> {
     val ctx = LocalContext.current
     val state = remember(version) { mutableStateOf<Bitmap?>(null) }
@@ -112,7 +230,7 @@ fun rememberCustomBg(version: Int): State<Bitmap?> {
     return state
 }
 
-/** Rounded album/song artwork with a flat placeholder matching the theme surface. */
+/** Rounded album/song artwork with optional collection custom cover override and flat placeholder. */
 @Composable
 fun AlbumArt(
     song: Song?,
@@ -122,17 +240,19 @@ fun AlbumArt(
     corner: Dp = Dimens.CornerLarge,
     placeholderIconSize: Dp = Dimens.ArtPlaceholderIcon,
     placeholderIcon: ImageVector = Icons.Default.MusicNote,
+    customCoverKey: String? = null,
 ) {
-    val bmp by rememberArt(song, version, px)
+    val customBmp by rememberCollectionArt(customCoverKey, version, px)
+    val songBmp by rememberArt(if (customBmp != null) null else song, version, px)
+    val shown = customBmp ?: songBmp
     Box(
         modifier
             .clip(RoundedCornerShape(corner))
             .background(MaterialTheme.colorScheme.surfaceVariant),
         contentAlignment = Alignment.Center,
     ) {
-        val b = bmp
-        if (b != null) {
-            Image(b.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        if (shown != null) {
+            Image(shown.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
         } else {
             Icon(
                 imageVector = placeholderIcon,
@@ -145,8 +265,8 @@ fun AlbumArt(
 }
 
 /**
- * Collage artwork for playlists and collections: renders a 2x2 grid when 4+ tracks are present,
- * a single cover for 1..3 tracks, or a clean flat placeholder when empty.
+ * Collage artwork for playlists and collections: uses a saved custom cover if set, otherwise renders
+ * a 2x2 grid when 4+ tracks are present, a single cover for 1..3 tracks, or a clean flat placeholder.
  */
 @Composable
 fun PlaylistCollageArt(
@@ -157,7 +277,21 @@ fun PlaylistCollageArt(
     corner: Dp = Dimens.CornerSmall,
     placeholderIcon: ImageVector = Icons.AutoMirrored.Filled.QueueMusic,
     placeholderIconSize: Dp = Dimens.ArtPlaceholderIcon,
+    customCoverKey: String? = null,
 ) {
+    val customBmp by rememberCollectionArt(customCoverKey, version, px)
+    if (customBmp != null) {
+        Box(
+            modifier
+                .clip(RoundedCornerShape(corner))
+                .background(MaterialTheme.colorScheme.surfaceVariant),
+            contentAlignment = Alignment.Center,
+        ) {
+            Image(customBmp!!.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        }
+        return
+    }
+
     val picks = remember(songs) {
         (songs.distinctBy { it.albumId } + songs).distinctBy { it.id }.take(4)
     }

@@ -1,8 +1,6 @@
 package com.example.mymusic.ui
 
 import android.content.Intent
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.provider.MediaStore
@@ -11,7 +9,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -37,6 +34,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.NotificationsActive
@@ -52,9 +50,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -68,9 +64,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -93,9 +87,9 @@ fun DialogsHost(vm: PlayerViewModel, dialogs: DialogState, nav: (Screen) -> Unit
     val songs by vm.songs.collectAsState()
     val artVersion by vm.artVersion.collectAsState()
 
-    // --- image picker for "Set cover" ---
+    // --- image picker for song / folder / playlist cover ---
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        if (uri != null) dialogs.coverImage = uri else dialogs.coverFor = null
+        if (uri != null) dialogs.cropImageUri = uri else dialogs.cropTarget = null
     }
     LaunchedEffect(dialogs.pickRequest) {
         if (dialogs.pickRequest > 0) picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
@@ -396,6 +390,7 @@ fun DialogsHost(vm: PlayerViewModel, dialogs: DialogState, nav: (Screen) -> Unit
                                 modifier = Modifier.size(Dimens.MiniPlayerArt),
                                 corner = Dimens.CornerSmall,
                                 placeholderIcon = Icons.AutoMirrored.Filled.QueueMusic,
+                                customCoverKey = "playlist:${p.id}",
                             )
                             Spacer(Modifier.width(Dimens.Space12))
                             Column(Modifier.weight(1f)) {
@@ -418,6 +413,7 @@ fun DialogsHost(vm: PlayerViewModel, dialogs: DialogState, nav: (Screen) -> Unit
     }
 
     // --- playlist menu / rename / delete (rounded bottom sheet) ---
+    // --- user playlist menu (rounded bottom sheet) ---
     dialogs.playlistMenu?.let { p ->
         val close = { dialogs.playlistMenu = null }
         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -425,6 +421,8 @@ fun DialogsHost(vm: PlayerViewModel, dialogs: DialogState, nav: (Screen) -> Unit
             val byId = songs.associateBy { it.id }
             p.songIds.mapNotNull { byId[it] }
         }
+        val coverKey = "playlist:${p.id}"
+        val hasCustomCover = remember(coverKey, artVersion) { ArtLoader.hasCollectionCover(ctx, coverKey) }
         ModalBottomSheet(
             onDismissRequest = close,
             sheetState = sheetState,
@@ -450,6 +448,7 @@ fun DialogsHost(vm: PlayerViewModel, dialogs: DialogState, nav: (Screen) -> Unit
                         modifier = Modifier.size(Dimens.MiniPlayerArt),
                         corner = Dimens.CornerSmall,
                         placeholderIcon = Icons.AutoMirrored.Filled.QueueMusic,
+                        customCoverKey = coverKey,
                     )
                     Spacer(Modifier.width(Dimens.Space12))
                     Column(Modifier.weight(1f)) {
@@ -473,6 +472,16 @@ fun DialogsHost(vm: PlayerViewModel, dialogs: DialogState, nav: (Screen) -> Unit
                         .fillMaxWidth()
                         .padding(vertical = Dimens.Space8),
                 ) {
+                    SheetActionRow(icon = Icons.Default.Image, label = "Change cover") {
+                        dialogs.startCollectionCover(coverKey, p.name)
+                        close()
+                    }
+                    if (hasCustomCover) {
+                        SheetActionRow(icon = Icons.Default.RemoveCircleOutline, label = "Remove cover") {
+                            vm.removeCollectionCover(coverKey)
+                            close()
+                        }
+                    }
                     SheetActionRow(icon = Icons.Default.Edit, label = "Rename") {
                         dialogs.renamePlaylist = p
                         close()
@@ -480,6 +489,137 @@ fun DialogsHost(vm: PlayerViewModel, dialogs: DialogState, nav: (Screen) -> Unit
                     SheetActionRow(icon = Icons.Default.Delete, label = "Delete playlist", destructive = true) {
                         vm.deletePlaylist(p.id)
                         close()
+                    }
+                }
+            }
+        }
+    }
+
+    // --- smart playlist menu (Change cover / Remove cover) ---
+    dialogs.smartPlaylistMenu?.let { (kind, title) ->
+        val close = { dialogs.smartPlaylistMenu = null }
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        val coverKey = "smart:$kind"
+        val hasCustomCover = remember(coverKey, artVersion) { ArtLoader.hasCollectionCover(ctx, coverKey) }
+        ModalBottomSheet(
+            onDismissRequest = close,
+            sheetState = sheetState,
+            shape = AppShapes.BottomSheet,
+            containerColor = MaterialTheme.colorScheme.surfaceContainer,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+        ) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding(),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = Dimens.ScreenHorizontal, end = Dimens.Space8, bottom = Dimens.Space12),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.QueueMusic,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(Dimens.MediumIconSize),
+                    )
+                    Spacer(Modifier.width(Dimens.Space12))
+                    Text(
+                        text = title,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        style = MaterialTheme.typography.titleMedium,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(onClick = close) { Text("Close") }
+                }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = Dimens.Space8),
+                ) {
+                    SheetActionRow(icon = Icons.Default.Image, label = "Change cover") {
+                        dialogs.startCollectionCover(coverKey, title)
+                        close()
+                    }
+                    if (hasCustomCover) {
+                        SheetActionRow(icon = Icons.Default.RemoveCircleOutline, label = "Remove cover") {
+                            vm.removeCollectionCover(coverKey)
+                            close()
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // --- folder menu (Change cover / Remove cover) ---
+    dialogs.folderMenu?.let { f ->
+        val close = { dialogs.folderMenu = null }
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        val coverKey = "folder:${f.path}"
+        val hasCustomCover = remember(coverKey, artVersion) { ArtLoader.hasCollectionCover(ctx, coverKey) }
+        ModalBottomSheet(
+            onDismissRequest = close,
+            sheetState = sheetState,
+            shape = AppShapes.BottomSheet,
+            containerColor = MaterialTheme.colorScheme.surfaceContainer,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+        ) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding(),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = Dimens.ScreenHorizontal, end = Dimens.Space8, bottom = Dimens.Space12),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    AlbumArt(
+                        song = f.songs.firstOrNull(),
+                        version = artVersion,
+                        px = 128,
+                        modifier = Modifier.size(Dimens.MiniPlayerArt),
+                        corner = Dimens.CornerSmall,
+                        placeholderIcon = Icons.Default.Folder,
+                        customCoverKey = coverKey,
+                    )
+                    Spacer(Modifier.width(Dimens.Space12))
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            text = f.name,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            style = MaterialTheme.typography.titleMedium,
+                        )
+                        Text(
+                            text = "${f.songs.size} ${if (f.songs.size == 1) "song" else "songs"}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    TextButton(onClick = close) { Text("Close") }
+                }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = Dimens.Space8),
+                ) {
+                    SheetActionRow(icon = Icons.Default.Image, label = "Change cover") {
+                        dialogs.startCollectionCover(coverKey, f.name)
+                        close()
+                    }
+                    if (hasCustomCover) {
+                        SheetActionRow(icon = Icons.Default.RemoveCircleOutline, label = "Remove cover") {
+                            vm.removeCollectionCover(coverKey)
+                            close()
+                        }
                     }
                 }
             }
@@ -588,105 +728,28 @@ fun DialogsHost(vm: PlayerViewModel, dialogs: DialogState, nav: (Screen) -> Unit
         }
     }
 
-    // --- cover scope dialog (after the image was picked) ---
-    val coverSong = dialogs.coverFor
-    val coverImage = dialogs.coverImage
-    if (coverSong != null && coverImage != null) {
-        val albumSongs = remember(coverSong.albumId, songs) { songs.filter { it.albumId == coverSong.albumId } }
-        var wholeAlbum by remember { mutableStateOf(false) }
-        var square by remember { mutableStateOf(true) }
-        var preview by remember(coverImage) { mutableStateOf<Bitmap?>(null) }
-        LaunchedEffect(coverImage) {
-            preview = withContext(Dispatchers.IO) {
-                runCatching {
-                    ctx.contentResolver.openInputStream(coverImage)?.use {
-                        BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = 4 })
-                    }
-                }.getOrNull()
-            }
+    // --- manual square crop screen (after picking an image) ---
+    val cropTarget = dialogs.cropTarget
+    val cropImage = dialogs.cropImageUri
+    if (cropTarget != null && cropImage != null) {
+        val cropTitle = when (cropTarget) {
+            is CropTarget.SongCover -> "Crop song cover"
+            is CropTarget.CollectionCover -> "Crop ${cropTarget.title} cover"
         }
-        AlertDialog(
-            onDismissRequest = { dialogs.coverFor = null; dialogs.coverImage = null },
-            shape = AppShapes.Card,
-            containerColor = MaterialTheme.colorScheme.surfaceContainer,
-            title = { Text("Save cover into the file", style = MaterialTheme.typography.titleLarge) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(Dimens.Space10)) {
-                    preview?.let { bmp ->
-                        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                            Image(
-                                bitmap = bmp.asImageBitmap(),
-                                contentDescription = "Selected cover preview",
-                                modifier = Modifier
-                                    .size(Dimens.CoverPreviewSize)
-                                    .clip(AppShapes.Card),
-                                contentScale = if (square) ContentScale.Crop else ContentScale.Fit,
-                            )
-                        }
-                    }
-                    Surface(
-                        shape = AppShapes.SmallCard,
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        border = BorderStroke(Dimens.BorderHairline, MaterialTheme.colorScheme.outlineVariant),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Column(Modifier.padding(Dimens.Space6)) {
-                            Row(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .clip(AppShapes.SmallCard)
-                                    .clickable { wholeAlbum = false }
-                                    .padding(end = Dimens.Space8),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                RadioButton(!wholeAlbum, { wholeAlbum = false })
-                                Text("This song only", style = MaterialTheme.typography.bodyMedium)
-                            }
-                            if (albumSongs.size > 1) {
-                                Row(
-                                    Modifier
-                                        .fillMaxWidth()
-                                        .clip(AppShapes.SmallCard)
-                                        .clickable { wholeAlbum = true }
-                                        .padding(end = Dimens.Space8),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    RadioButton(wholeAlbum, { wholeAlbum = true })
-                                    Text("All ${albumSongs.size} songs on this album", style = MaterialTheme.typography.bodyMedium)
-                                }
-                            }
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                            Row(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .clip(AppShapes.SmallCard)
-                                    .clickable { square = !square }
-                                    .padding(horizontal = Dimens.Space12, vertical = Dimens.Space6),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text("Crop to square", modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-                                Switch(checked = square, onCheckedChange = { square = it })
-                            }
-                        }
-                    }
-                    Text(
-                        text = "The image is written into the audio file's own tags so other music apps show it too.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+        ImageCropScreen(
+            imageUri = cropImage,
+            title = cropTitle,
+            onCancel = {
+                dialogs.cropTarget = null
+                dialogs.cropImageUri = null
+            },
+            onSave = { jpeg ->
+                dialogs.cropTarget = null
+                dialogs.cropImageUri = null
+                when (cropTarget) {
+                    is CropTarget.SongCover -> vm.saveCroppedSongCover(cropTarget.song, jpeg)
+                    is CropTarget.CollectionCover -> vm.saveCollectionCover(cropTarget.coverKey, jpeg)
                 }
-            },
-            confirmButton = {
-                PillButton(
-                    onClick = {
-                        vm.embedArtwork(coverImage, if (wholeAlbum) albumSongs else listOf(coverSong), square)
-                        dialogs.coverFor = null; dialogs.coverImage = null
-                    },
-                    text = "Save",
-                )
-            },
-            dismissButton = {
-                TextButton(onClick = { dialogs.coverFor = null; dialogs.coverImage = null }) { Text("Cancel") }
             },
         )
     }
