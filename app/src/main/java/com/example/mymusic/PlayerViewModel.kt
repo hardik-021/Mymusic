@@ -287,8 +287,12 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
             val (queue, idx, posMs) = resolved
             val av = _artVersion.value
             PlaybackService.suppressSnapshotSave = true
+            PlaybackService.restoredSessionPendingResume = true
             c.playWhenReady = false
             c.setMediaItems(queue.map { it.toMediaItem(av) }, idx, posMs)
+            if (!PlaybackService.userDisabledShuffleInSession) {
+                c.shuffleModeEnabled = true
+            }
             c.prepare()
             sync(true)
             delay(1500L)
@@ -329,6 +333,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         }
         restoredOnce = true
         PlaybackService.suppressSnapshotSave = false
+        PlaybackService.restoredSessionPendingResume = false
         val av = _artVersion.value
         c.playWhenReady = true
         c.setMediaItems(list.map { it.toMediaItem(av) }, index.coerceIn(0, list.lastIndex), 0L)
@@ -337,9 +342,9 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun playShuffled(list: List<Song>) {
-        val c = controller ?: return
         if (list.isEmpty()) return
-        c.shuffleModeEnabled = true
+        PlaybackService.userDisabledShuffleInSession = false
+        controller?.shuffleModeEnabled = true
         play(list, (list.indices).random())
     }
 
@@ -357,7 +362,14 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     fun prev() { controller?.seekToPrevious() }
     fun seekTo(ms: Long) { controller?.seekTo(ms) }
     fun positionMs(): Long = controller?.currentPosition?.coerceAtLeast(0L) ?: 0L
-    fun toggleShuffle() { controller?.let { it.shuffleModeEnabled = !it.shuffleModeEnabled } }
+    fun toggleShuffle() {
+        controller?.let {
+            val next = !it.shuffleModeEnabled
+            it.shuffleModeEnabled = next
+            PlaybackService.userDisabledShuffleInSession = !next
+            PlaybackService.restoredSessionPendingResume = false
+        }
+    }
     fun setSpeed(speed: Float) { controller?.setPlaybackParameters(PlaybackParameters(speed, 1f)) }
     fun cycleRepeat() {
         val c = controller ?: return

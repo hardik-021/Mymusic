@@ -72,6 +72,12 @@ class PlaybackService : MediaSessionService() {
         @Volatile
         var suppressSnapshotSave: Boolean = false
 
+        @Volatile
+        var restoredSessionPendingResume: Boolean = false
+
+        @Volatile
+        var userDisabledShuffleInSession: Boolean = false
+
         fun notifyLibraryChanged(ctx: Context, newArtVersion: Int) {
             artVersion = newArtVersion
             active?.syncWidget() ?: MusicWidgetProvider.refreshAll(ctx)
@@ -153,6 +159,12 @@ class PlaybackService : MediaSessionService() {
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 if (isPlaying) {
                     suppressSnapshotSave = false
+                    if (restoredSessionPendingResume) {
+                        restoredSessionPendingResume = false
+                        if (!userDisabledShuffleInSession && !player.shuffleModeEnabled) {
+                            player.shuffleModeEnabled = true
+                        }
+                    }
                     if (playStartedAtElapsedMs == null) {
                         playStartedAtElapsedMs = SystemClock.elapsedRealtime()
                     }
@@ -264,7 +276,10 @@ class PlaybackService : MediaSessionService() {
                     }
                 }
                 ACTION_SHUFFLE -> {
-                    player.shuffleModeEnabled = !player.shuffleModeEnabled
+                    val next = !player.shuffleModeEnabled
+                    player.shuffleModeEnabled = next
+                    userDisabledShuffleInSession = !next
+                    restoredSessionPendingResume = false
                 }
                 else -> return super.onCustomCommand(session, controller, customCommand, args)
             }
@@ -457,6 +472,9 @@ class PlaybackService : MediaSessionService() {
             val p = session?.player ?: return@launch
             val av = artVersion
             p.setMediaItems(list.map { it.toMediaItem(av) }, idx, resumePos)
+            if (!userDisabledShuffleInSession) {
+                p.shuffleModeEnabled = true
+            }
             p.prepare()
             p.play()
             syncWidget()
@@ -516,6 +534,8 @@ class PlaybackService : MediaSessionService() {
         }
         val last = currentWidgetState()?.copy(isPlaying = false)
         if (active === this) active = null
+        restoredSessionPendingResume = false
+        userDisabledShuffleInSession = false
         widgetTickerJob?.cancel()
         widgetTickerJob = null
         serviceScope.cancel()
