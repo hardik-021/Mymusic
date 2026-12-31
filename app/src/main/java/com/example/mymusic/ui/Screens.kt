@@ -297,8 +297,9 @@ private fun Main(
 
     val activePlayerStyle = PlayerStyle.fromKey(settings.playerStyle)
     val hasNowPlayingCustomBg = settings.playerBg == "image" && settings.bgVersion > 0
+    val isCropping = dialogs.cropTarget != null && dialogs.cropImageUri != null
     val useDarkSystemBars = when {
-        forceDarkBars -> true
+        forceDarkBars || isCropping -> true
         showNow && ui.current != null ->
             nowPlayingThemePickerOpen || activePlayerStyle != PlayerStyle.LIGHT || hasNowPlayingCustomBg
         else -> darkTheme
@@ -367,7 +368,7 @@ private fun Main(
                     hasRecap = hasRecap,
                     needsAttention = needsAttention,
                     eqPreset = eqPresetLabel,
-                    sleepRemainingMs = sleep,
+                    sleepState = sleepState,
                     onLibrary = {
                         scope.launch { drawerState.close() }
                         if (stack.size > 1) {
@@ -486,8 +487,13 @@ private fun Main(
                         },
                         onHideSong = { target ->
                             vm.hide(target, quiet = true)
-                            if (ui.queue.size > 1) vm.next()
-                            else if (ui.isPlaying) vm.togglePlay()
+                            val idx = ui.index
+                            if (ui.queue.size > 1 && idx in ui.queue.indices) {
+                                vm.removeFromQueue(idx)
+                            } else {
+                                showNow = false
+                                vm.clearQueue()
+                            }
                             scope.launch {
                                 val res = snack.showSnackbar(
                                     message = "Hidden \"${target.title}\"",

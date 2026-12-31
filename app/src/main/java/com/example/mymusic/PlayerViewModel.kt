@@ -153,6 +153,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     private var controller: MediaController? = null
     private var connecting = false
     private var pendingPlay: Pair<List<Song>, Int>? = null
+    private var pendingShuffle: Boolean = false
     private var libraryLoadedOnce = false
     private var restoredOnce = false
     private var cachedQueue: List<Song> = emptyList()
@@ -188,9 +189,12 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                 controller = future.get().also { it.addListener(listener) }
                 sync(true)
                 val queuedPlay = pendingPlay
+                val queuedShuffle = pendingShuffle
                 if (queuedPlay != null) {
                     pendingPlay = null
+                    pendingShuffle = false
                     restoredOnce = true
+                    if (queuedShuffle) controller?.shuffleModeEnabled = true
                     play(queuedPlay.first, queuedPlay.second)
                 } else {
                     maybeRestoreLastSession()
@@ -346,7 +350,13 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     fun playShuffled(list: List<Song>) {
         if (list.isEmpty()) return
         PlaybackService.userDisabledShuffleInSession = false
-        controller?.shuffleModeEnabled = true
+        val c = controller
+        if (c != null) {
+            c.shuffleModeEnabled = true
+            pendingShuffle = false
+        } else {
+            pendingShuffle = true
+        }
         play(list, (list.indices).random())
     }
 
@@ -395,11 +405,25 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         else { c.addMediaItem(song.toMediaItem(_artVersion.value)); _status.tryEmit("Added to queue") }
     }
 
-    fun playQueueIndex(i: Int) { controller?.let { it.seekTo(i, 0L); it.play() } }
-    fun removeFromQueue(i: Int) { controller?.removeMediaItem(i) }
+    fun playQueueIndex(i: Int) {
+        controller?.let { c ->
+            if (i in 0 until c.mediaItemCount) {
+                c.seekTo(i, 0L)
+                c.prepare()
+                c.play()
+            }
+        }
+    }
+    fun removeFromQueue(i: Int) {
+        controller?.let { c ->
+            if (i in 0 until c.mediaItemCount) c.removeMediaItem(i)
+        }
+    }
     fun moveInQueue(from: Int, to: Int) {
         val c = controller ?: return
-        if (to in 0 until c.mediaItemCount) c.moveMediaItem(from, to)
+        if (from in 0 until c.mediaItemCount && to in 0 until c.mediaItemCount && from != to) {
+            c.moveMediaItem(from, to)
+        }
     }
     fun clearQueue() {
         controller?.clearMediaItems()

@@ -147,22 +147,24 @@ object EqEngine {
 
     fun usePreset(index: Int) {
         val e = eq ?: return
-        e.usePreset(index.toShort())
-        for (b in 0 until e.numberOfBands.toInt()) {
-            prefs?.edit()?.putInt("band_$b", e.getBandLevel(b.toShort()).toInt())?.apply()
+        runCatching {
+            e.usePreset(index.toShort())
+            for (b in 0 until e.numberOfBands.toInt()) {
+                prefs?.edit()?.putInt("band_$b", e.getBandLevel(b.toShort()).toInt())?.apply()
+            }
         }
     }
 
     fun setBand(index: Int, level: Int) {
-        eq?.setBandLevel(index.toShort(), level.toShort())
+        runCatching { eq?.setBandLevel(index.toShort(), level.toShort()) }
         prefs?.edit()?.putInt("band_$index", level)?.apply()
     }
 
     fun enable(value: Boolean) {
         enabled = value
-        eq?.setEnabled(value)
-        bass?.setEnabled(value)
-        virt?.setEnabled(value)
+        runCatching { eq?.setEnabled(value) }
+        runCatching { bass?.setEnabled(value) }
+        runCatching { virt?.setEnabled(value) }
         prefs?.edit()?.putBoolean("enabled", value)?.apply()
     }
 

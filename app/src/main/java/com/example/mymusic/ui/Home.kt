@@ -1,5 +1,6 @@
 package com.example.mymusic.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -663,6 +665,11 @@ private fun SongsTab(vm: PlayerViewModel, ui: PlayerUi, artVersion: Int, dialogs
     var selectedIds by remember { mutableStateOf(emptySet<Long>()) }
     var confirmDeleteTargets by remember { mutableStateOf<List<Song>?>(null) }
 
+    BackHandler(enabled = selectionMode) {
+        selectionMode = false
+        selectedIds = emptySet()
+    }
+
     if (scanning && songs.isEmpty()) {
         LoadingState(message = "Loading songs…")
         return
@@ -909,6 +916,7 @@ private fun SongsTab(vm: PlayerViewModel, ui: PlayerUi, artVersion: Int, dialogs
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .navigationBarsPadding()
                     .padding(bottom = Dimens.Space24),
             ) {
                 Row(

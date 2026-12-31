@@ -729,13 +729,14 @@ fun ThemesScreen(vm: PlayerViewModel, onBack: () -> Unit) {
                         modifier = Modifier.fillMaxWidth(),
                     )
                     Spacer(Modifier.height(Dimens.Space12))
-                    Text("Darken image: ${(dim * 100).toInt()}%", style = MaterialTheme.typography.bodyMedium)
+                    val overlayLabel = if (activeTheme.dark) "Darken image" else "Soften image"
+                    Text("$overlayLabel: ${(dim * 100).toInt()}%", style = MaterialTheme.typography.bodyMedium)
                     AppSlider(
                         value = dim,
                         onValueChange = { dim = it },
                         onValueChangeFinished = { vm.updateSettings { it.copy(dim = dim) } },
                         valueRange = Dimens.MinBackdropDim..Dimens.MaxBackdropDim,
-                        label = "Darken image",
+                        label = overlayLabel,
                         formatValue = { "${(it * 100).toInt()}%" },
                     )
                     Text(

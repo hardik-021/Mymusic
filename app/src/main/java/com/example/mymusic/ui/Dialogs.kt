@@ -105,7 +105,7 @@ fun DialogsHost(vm: PlayerViewModel, dialogs: DialogState, nav: (Screen) -> Unit
             if (target != null && msg == "Ringtone set to ${target.title}") {
                 awaitingRingtone = null
                 ringtoneDone = target
-            } else if (target != null && msg.startsWith("Couldn't set ringtone")) {
+            } else if (target != null && msg.startsWith("Couldn't set")) {
                 awaitingRingtone = null
             }
         }
@@ -283,9 +283,16 @@ fun DialogsHost(vm: PlayerViewModel, dialogs: DialogState, nav: (Screen) -> Unit
                     onClick = {
                         pendingRingtone = target
                         dialogs.ringtonePrompt = null
-                        writeSettingsLauncher.launch(
-                            Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.parse("package:${ctx.packageName}")),
-                        )
+                        val manageIntent = Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.parse("package:${ctx.packageName}"))
+                        val fallbackIntent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${ctx.packageName}"))
+                        runCatching { writeSettingsLauncher.launch(manageIntent) }
+                            .onFailure {
+                                runCatching { writeSettingsLauncher.launch(fallbackIntent) }
+                                    .onFailure {
+                                        pendingRingtone = null
+                                        vm.notify("Open Android Settings to allow modifying system settings.")
+                                    }
+                            }
                     },
                     text = "Open settings",
                 )
@@ -677,13 +684,13 @@ fun DialogsHost(vm: PlayerViewModel, dialogs: DialogState, nav: (Screen) -> Unit
                 confirmButton = {},
             )
         } else {
-            var title by remember { mutableStateOf(loaded.title) }
-            var artist by remember { mutableStateOf(loaded.artist) }
-            var album by remember { mutableStateOf(loaded.album) }
-            var albumArtist by remember { mutableStateOf(loaded.albumArtist) }
-            var genre by remember { mutableStateOf(loaded.genre) }
-            var year by remember { mutableStateOf(loaded.year) }
-            var track by remember { mutableStateOf(loaded.track) }
+            var title by remember(song.id, loaded) { mutableStateOf(loaded.title) }
+            var artist by remember(song.id, loaded) { mutableStateOf(loaded.artist) }
+            var album by remember(song.id, loaded) { mutableStateOf(loaded.album) }
+            var albumArtist by remember(song.id, loaded) { mutableStateOf(loaded.albumArtist) }
+            var genre by remember(song.id, loaded) { mutableStateOf(loaded.genre) }
+            var year by remember(song.id, loaded) { mutableStateOf(loaded.year) }
+            var track by remember(song.id, loaded) { mutableStateOf(loaded.track) }
             AlertDialog(
                 onDismissRequest = { dialogs.tagEdit = null },
                 shape = AppShapes.Card,

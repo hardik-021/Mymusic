@@ -63,8 +63,15 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -83,6 +90,7 @@ import androidx.compose.ui.unit.sp
 import com.example.mymusic.MusicWidgetProvider
 import com.example.mymusic.PlayerViewModel
 import com.example.mymusic.R
+import com.example.mymusic.SleepTimerState
 import com.example.mymusic.Settings as AppSettings
 
 @Composable
@@ -92,7 +100,7 @@ fun AppSideDrawerSheet(
     hasRecap: Boolean,
     needsAttention: Boolean,
     eqPreset: String,
-    sleepRemainingMs: Long?,
+    sleepState: SleepTimerState,
     onLibrary: () -> Unit,
     onSettings: () -> Unit,
     onRecap: () -> Unit,
@@ -236,7 +244,11 @@ fun AppSideDrawerSheet(
                     DrawerMenuRow(
                         icon = Icons.Default.Bedtime,
                         label = "Sleep timer",
-                        trailingText = sleepRemainingMs?.let(::fmtTime),
+                        trailingText = when {
+                            !sleepState.active -> null
+                            sleepState.stopAtSongEnd -> sleepState.remainingMs?.let { "Song end • ${fmtTime(it)}" } ?: "Song end"
+                            else -> sleepState.remainingMs?.let(::fmtTime) ?: "On"
+                        },
                         onClick = onSleepTimer,
                     )
                     DrawerMenuRow(
@@ -347,7 +359,17 @@ private fun DrawerMenuRow(
 fun BatteryHelpScreen(onBack: () -> Unit) {
     val ctx = LocalContext.current
     val pm = ctx.getSystemService(PowerManager::class.java)
-    val ignoring = pm?.isIgnoringBatteryOptimizations(ctx.packageName) == true
+    var ignoring by remember { mutableStateOf(pm?.isIgnoringBatteryOptimizations(ctx.packageName) == true) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, pm) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                ignoring = pm?.isIgnoringBatteryOptimizations(ctx.packageName) == true
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     Column(Modifier.fillMaxSize()) {
         TopBar("Music stops playing?", onBack)
