@@ -118,7 +118,7 @@ fun AppSideDrawerSheet(
                     val bg by rememberCustomBg(settings.bgVersion)
                     bg?.let {
                         Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                        Box(Modifier.fillMaxSize().background(AppColors.Scrim.copy(alpha = settings.dim.coerceAtLeast(Dimens.AlphaOverlay))))
+                        Box(Modifier.fillMaxSize().background(customBackgroundOverlayColor(settings)))
                     }
                 }
                 Column(

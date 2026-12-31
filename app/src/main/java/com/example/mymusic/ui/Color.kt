@@ -24,21 +24,21 @@ object AppColors {
     val DarkCardElevated = Color(0xFF323236)
     val DarkCardHighest = Color(0xFF3A3A3E)
     val DarkTextPrimary = Color(0xFFFFFFFF)
-    val DarkTextSecondary = Color(0x99FFFFFF) // 60% white
-    val DarkOutline = Color(0x33FFFFFF)
-    val DarkOutlineVariant = Color(0x1FFFFFFF)
+    val DarkTextSecondary = Color(0xB8FFFFFF) // ~72% white for comfortable contrast
+    val DarkOutline = Color(0x38FFFFFF)
+    val DarkOutlineVariant = Color(0x21FFFFFF)
     val DarkError = Color(0xFFCF6679)
 
     // Clean Light Minimal (Turquoise accent)
-    val LightBackground = Color(0xFFF5F5F7)
-    val LightSurface = Color(0xFFF5F5F7)
-    val LightCard = Color(0xFFFFFFFF)
-    val LightCardMuted = Color(0xFFE8E8ED)
-    val LightCardElevated = Color(0xFFEFEFF2)
-    val LightTextPrimary = Color(0xFF1C1C1E)
-    val LightTextSecondary = Color(0xAD1C1C1E) // ~68% charcoal (>= 5.2:1 contrast on #F5F5F7 / #FFFFFF)
-    val LightOutline = Color(0x331C1C1E)
-    val LightOutlineVariant = Color(0x1A1C1C1E)
+    val LightBackground = Color(0xFFFFFFFF)
+    val LightSurface = Color(0xFFFFFFFF)
+    val LightCard = Color(0xFFF4F5F8)
+    val LightCardMuted = Color(0xFFE7E9EE)
+    val LightCardElevated = Color(0xFFEDEFF3)
+    val LightTextPrimary = Color(0xFF16181D)
+    val LightTextSecondary = Color(0xFF4A5260)
+    val LightOutline = Color(0x3816181D)
+    val LightOutlineVariant = Color(0x1D16181D)
     val LightError = Color(0xFFB3261E)
 
     // Media & Overlay semantic colors

@@ -27,8 +27,22 @@ enum class PlayerStyle(val key: String, val label: String) {
     }
 }
 
+fun normalizeThemeId(raw: String?): String = when (raw?.lowercase()) {
+    "charcoal", "system", "dark", "auto", "sunset" -> "charcoal"
+    "amoled", "mono" -> "amoled"
+    "midnight_blue", "midnight", "ocean" -> "midnight_blue"
+    "deep_purple", "grape" -> "deep_purple"
+    "forest" -> "forest"
+    "pure_white", "light", "paper" -> "pure_white"
+    "cream" -> "cream"
+    "sky_blue" -> "sky_blue"
+    "mint" -> "mint"
+    "rose" -> "rose"
+    else -> "charcoal"
+}
+
 data class Settings(
-    val themeId: String = "mono",
+    val themeId: String = "charcoal",
     val playerStyle: String = PlayerStyle.VINYL.key,   // vinyl | ring | light
     val playerBg: String = "blur",       // plain | blur | image
     val appBg: String = "none",          // none | image
@@ -194,7 +208,8 @@ class Store(ctx: Context) {
 
     // ---------- settings ----------
     fun updateSettings(f: (Settings) -> Settings) {
-        _settings.value = f(_settings.value)
+        val next = f(_settings.value)
+        _settings.value = next.copy(themeId = normalizeThemeId(next.themeId))
         prefs.edit().putString("settings", settingsToJson(_settings.value).toString()).apply()
     }
 
@@ -376,7 +391,7 @@ class Store(ctx: Context) {
         val ex = HashSet<String>()
         j.optJSONArray("excludedFolders")?.let { a -> for (i in 0 until a.length()) ex.add(a.getString(i)) }
         return Settings(
-            themeId = j.optString("themeId", d.themeId),
+            themeId = normalizeThemeId(j.optString("themeId", d.themeId)),
             playerStyle = j.optString("playerStyle", d.playerStyle),
             playerBg = j.optString("playerBg", d.playerBg),
             appBg = j.optString("appBg", d.appBg),

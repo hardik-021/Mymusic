@@ -4,7 +4,6 @@ import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import android.os.Build
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
@@ -17,6 +16,7 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 import com.example.mymusic.Settings
+import com.example.mymusic.normalizeThemeId
 
 data class Palette(
     val id: String,
@@ -27,81 +27,95 @@ data class Palette(
     val surface: Color,
 )
 
-val Palettes = listOf(
-    Palette("system", "Dark", true, AppColors.DarkTurquoisePrimary, AppColors.DarkBackground, AppColors.DarkCard),
-    Palette("light", "Light", false, AppColors.LightTurquoisePrimary, AppColors.LightBackground, AppColors.LightCard),
-    Palette("midnight", "Midnight", true, AppColors.MidnightPrimary, AppColors.MidnightBackground, AppColors.MidnightSurface),
-    Palette("ocean", "Ocean", true, AppColors.OceanPrimary, AppColors.OceanBackground, AppColors.OceanSurface),
-    Palette("sunset", "Sunset", true, AppColors.SunsetPrimary, AppColors.SunsetBackground, AppColors.SunsetSurface),
-    Palette("forest", "Lagoon", true, AppColors.LagoonPrimary, AppColors.LagoonBackground, AppColors.LagoonSurface),
-    Palette("grape", "Grape", true, AppColors.GrapePrimary, AppColors.GrapeBackground, AppColors.GrapeSurface),
-    Palette("rose", "Rose", true, AppColors.RosePrimary, AppColors.RoseBackground, AppColors.RoseSurface),
-    Palette("mono", "Mono", true, AppColors.MonoPrimary, AppColors.MonoBackground, AppColors.MonoSurface),
-    Palette("paper", "Paper", false, AppColors.PaperPrimary, AppColors.PaperBackground, AppColors.PaperSurface),
+val DarkPalettes = listOf(
+    Palette("charcoal", "Charcoal", true, AppColors.DarkTurquoisePrimary, Color(0xFF1C1C1E), Color(0xFF2A2A2D)),
+    Palette("amoled", "AMOLED Black", true, AppColors.DarkTurquoisePrimary, Color(0xFF000000), Color(0xFF121215)),
+    Palette("midnight_blue", "Midnight Blue", true, AppColors.DarkTurquoisePrimary, Color(0xFF0B1324), Color(0xFF16223B)),
+    Palette("deep_purple", "Deep Purple", true, AppColors.DarkTurquoisePrimary, Color(0xFF140D22), Color(0xFF211736)),
+    Palette("forest", "Forest", true, AppColors.DarkTurquoisePrimary, Color(0xFF0B1912), Color(0xFF142A1F)),
 )
 
-private fun buildScheme(p: Palette, forceDark: Boolean): ColorScheme {
-    if (p.id == "system" || p.id == "dark") return DarkColorScheme
-    if (p.id == "light") return if (forceDark) DarkColorScheme else LightColorScheme
-    return if (p.dark || forceDark) {
-        val bg = if (!p.dark && forceDark) AppColors.DarkBackground else p.background
-        val card = if (!p.dark && forceDark) AppColors.DarkCard else p.surface
+val LightPalettes = listOf(
+    Palette("pure_white", "Pure White", false, AppColors.LightTurquoisePrimary, Color(0xFFFFFFFF), Color(0xFFF4F5F8)),
+    Palette("cream", "Cream", false, AppColors.LightTurquoisePrimary, Color(0xFFFAF5EB), Color(0xFFFFFFFF)),
+    Palette("sky_blue", "Sky Blue", false, AppColors.LightTurquoisePrimary, Color(0xFFEDF6FF), Color(0xFFFFFFFF)),
+    Palette("mint", "Mint", false, AppColors.LightTurquoisePrimary, Color(0xFFECF9F3), Color(0xFFFFFFFF)),
+    Palette("rose", "Rose", false, AppColors.LightTurquoisePrimary, Color(0xFFFDF0F4), Color(0xFFFFFFFF)),
+)
+
+val Palettes: List<Palette> = DarkPalettes + LightPalettes
+
+fun resolvePalette(themeId: String?): Palette {
+    val canonical = normalizeThemeId(themeId)
+    return Palettes.firstOrNull { it.id == canonical } ?: DarkPalettes.first()
+}
+
+private fun buildScheme(p: Palette): ColorScheme {
+    if (p.id == "charcoal") return DarkColorScheme
+    if (p.id == "pure_white") return LightColorScheme
+    return if (p.dark) {
         darkColorScheme(
-            primary = p.primary,
-            onPrimary = AppColors.Scrim,
-            primaryContainer = lerp(card, p.primary, 0.25f),
-            onPrimaryContainer = AppColors.OnOverlay,
-            secondary = p.primary,
-            onSecondary = AppColors.Scrim,
-            secondaryContainer = card,
-            onSecondaryContainer = AppColors.LegacyDarkOnSurface,
-            tertiary = p.primary,
-            onTertiary = AppColors.Scrim,
-            tertiaryContainer = card,
-            onTertiaryContainer = AppColors.LegacyDarkOnSurface,
-            background = bg,
-            onBackground = AppColors.LegacyDarkOnSurface,
-            surface = bg,
-            onSurface = AppColors.LegacyDarkOnSurface,
-            surfaceVariant = card,
-            onSurfaceVariant = AppColors.LegacyDarkOnVariant,
-            surfaceContainerLowest = bg,
-            surfaceContainerLow = bg,
-            surfaceContainer = card,
-            surfaceContainerHigh = lerp(card, AppColors.OnOverlay, 0.08f),
-            surfaceContainerHighest = lerp(card, AppColors.OnOverlay, 0.14f),
+            primary = AppColors.DarkTurquoisePrimary,
+            onPrimary = AppColors.DarkTurquoiseOnPrimary,
+            primaryContainer = AppColors.DarkTurquoiseContainer,
+            onPrimaryContainer = AppColors.DarkTurquoiseSoft,
+            secondary = AppColors.DarkTurquoisePrimary,
+            onSecondary = AppColors.DarkTurquoiseOnPrimary,
+            secondaryContainer = p.surface,
+            onSecondaryContainer = AppColors.DarkTextPrimary,
+            tertiary = AppColors.DarkTurquoiseSoft,
+            onTertiary = AppColors.DarkTurquoiseOnPrimary,
+            tertiaryContainer = p.surface,
+            onTertiaryContainer = AppColors.DarkTextPrimary,
+            background = p.background,
+            onBackground = AppColors.DarkTextPrimary,
+            surface = p.background,
+            onSurface = AppColors.DarkTextPrimary,
+            surfaceVariant = lerp(p.surface, Color.White, 0.06f),
+            onSurfaceVariant = AppColors.DarkTextSecondary,
+            surfaceContainerLowest = p.background,
+            surfaceContainerLow = lerp(p.background, p.surface, 0.5f),
+            surfaceContainer = p.surface,
+            surfaceContainerHigh = lerp(p.surface, Color.White, 0.08f),
+            surfaceContainerHighest = lerp(p.surface, Color.White, 0.14f),
             surfaceTint = Color.Transparent,
-            outline = AppColors.OnOverlay.copy(alpha = 0.20f),
-            outlineVariant = AppColors.OnOverlay.copy(alpha = 0.12f),
+            outline = AppColors.DarkOutline,
+            outlineVariant = AppColors.DarkOutlineVariant,
+            error = AppColors.DarkError,
+            onError = Color.Black,
         )
     } else {
+        val high = lerp(p.surface, p.background, 0.45f)
+        val highest = lerp(p.surface, p.background, 0.80f)
         lightColorScheme(
-            primary = p.primary,
-            onPrimary = AppColors.OnOverlay,
-            primaryContainer = lerp(p.surface, p.primary, 0.18f),
-            onPrimaryContainer = AppColors.LegacyLightOnSurface,
-            secondary = p.primary,
-            onSecondary = AppColors.OnOverlay,
+            primary = AppColors.LightTurquoisePrimary,
+            onPrimary = AppColors.LightTurquoiseOnPrimary,
+            primaryContainer = AppColors.LightTurquoiseContainer,
+            onPrimaryContainer = AppColors.LightOnTurquoiseContainer,
+            secondary = AppColors.LightTurquoisePrimary,
+            onSecondary = AppColors.LightTurquoiseOnPrimary,
             secondaryContainer = p.surface,
-            onSecondaryContainer = AppColors.LegacyLightOnSurface,
-            tertiary = p.primary,
-            onTertiary = AppColors.OnOverlay,
+            onSecondaryContainer = AppColors.LightTextPrimary,
+            tertiary = AppColors.LightTurquoisePrimary,
+            onTertiary = AppColors.LightTurquoiseOnPrimary,
             tertiaryContainer = p.surface,
-            onTertiaryContainer = AppColors.LegacyLightOnSurface,
+            onTertiaryContainer = AppColors.LightTextPrimary,
             background = p.background,
-            onBackground = AppColors.LegacyLightOnSurface,
+            onBackground = AppColors.LightTextPrimary,
             surface = p.background,
-            onSurface = AppColors.LegacyLightOnSurface,
-            surfaceVariant = AppColors.LegacyLightVariant,
-            onSurfaceVariant = AppColors.LegacyLightOnVariant,
+            onSurface = AppColors.LightTextPrimary,
+            surfaceVariant = highest,
+            onSurfaceVariant = AppColors.LightTextSecondary,
             surfaceContainerLowest = p.surface,
             surfaceContainerLow = p.surface,
             surfaceContainer = p.surface,
-            surfaceContainerHigh = lerp(p.surface, AppColors.Scrim, 0.04f),
-            surfaceContainerHighest = AppColors.LegacyLightVariant,
+            surfaceContainerHigh = high,
+            surfaceContainerHighest = highest,
             surfaceTint = Color.Transparent,
-            outline = AppColors.Scrim.copy(alpha = 0.18f),
-            outlineVariant = AppColors.Scrim.copy(alpha = 0.10f),
+            outline = AppColors.LightOutline,
+            outlineVariant = AppColors.LightOutlineVariant,
+            error = AppColors.LightError,
+            onError = Color.White,
         )
     }
 }
@@ -112,12 +126,18 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
     else -> null
 }
 
-@Composable
-fun isDarkPalette(settings: Settings): Boolean {
-    if (settings.appBg == "image") return true
-    if (settings.themeId == "auto") return isSystemInDarkTheme()
-    val pal = Palettes.firstOrNull { it.id == settings.themeId }
-    return pal?.dark ?: true
+fun isDarkPalette(settings: Settings): Boolean = resolvePalette(settings.themeId).dark
+
+/** Overlay tint alpha over custom background images so foreground text stays readable in both dark and light themes. */
+fun customBackgroundOverlayColor(settings: Settings): Color {
+    val pal = resolvePalette(settings.themeId)
+    return if (pal.dark) {
+        Color.Black.copy(alpha = settings.dim.coerceIn(Dimens.MinBackdropDim, Dimens.MaxBackdropDim))
+    } else {
+        // Map dim [0.20..0.85] -> [0.68..0.92] light wash so dark ink remains high contrast over any photo
+        val washAlpha = (0.58f + settings.dim * 0.40f).coerceIn(0.65f, 0.92f)
+        pal.background.copy(alpha = washAlpha)
+    }
 }
 
 @Composable
@@ -158,19 +178,9 @@ fun MyMusicTheme(
 
 @Composable
 fun MyMusicTheme(settings: Settings, content: @Composable () -> Unit) {
-    val sysDark = isSystemInDarkTheme()
-    val forceDark = settings.appBg == "image"
-    val scheme: ColorScheme = when (settings.themeId) {
-        "auto" -> if (sysDark || forceDark) DarkColorScheme else LightColorScheme
-        "dark", "system" -> DarkColorScheme
-        "light" -> if (forceDark) DarkColorScheme else LightColorScheme
-        else -> {
-            val pal = Palettes.firstOrNull { it.id == settings.themeId }
-            if (pal != null) buildScheme(pal, forceDark) else DarkColorScheme
-        }
-    }
+    val pal = resolvePalette(settings.themeId)
     MaterialTheme(
-        colorScheme = scheme,
+        colorScheme = buildScheme(pal),
         typography = MyMusicTypography,
         shapes = MyMusicShapes,
         content = content,

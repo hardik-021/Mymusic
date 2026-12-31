@@ -1169,6 +1169,7 @@ private fun SongsActionMiniPill(
             shape = AppShapes.Pill,
             color = AppColors.WhiteButtonSurface,
             contentColor = AppColors.WhiteButtonContent,
+            border = BorderStroke(Dimens.BorderHairline, MaterialTheme.colorScheme.outlineVariant),
         ) {
             Row(
                 Modifier.fillMaxSize().padding(horizontal = Dimens.Space12),

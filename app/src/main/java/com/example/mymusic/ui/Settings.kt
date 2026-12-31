@@ -26,10 +26,13 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Album
+import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Backup
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.FolderOff
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.QrCode2
@@ -38,13 +41,14 @@ import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -64,6 +68,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.mymusic.PlayerStyle
 import com.example.mymusic.PlayerViewModel
@@ -127,37 +132,6 @@ private fun SettingRow(
 }
 
 @Composable
-private fun SettingSwitchRow(
-    title: String,
-    subtitle: String,
-    icon: ImageVector,
-    checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable { onCheckedChange(!checked) }
-            .padding(horizontal = Dimens.ScreenHorizontal, vertical = Dimens.Space10),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            modifier = Modifier.size(Dimens.MediumIconSize),
-            tint = MaterialTheme.colorScheme.primary,
-        )
-        Spacer(Modifier.width(Dimens.Space14))
-        Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge)
-            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        Spacer(Modifier.width(Dimens.Space8))
-        Switch(checked = checked, onCheckedChange = onCheckedChange)
-    }
-}
-
-@Composable
 fun SettingsScreen(vm: PlayerViewModel, nav: (Screen) -> Unit, onBack: (() -> Unit)? = null) {
     val settings by vm.settings.collectAsState()
     val hidden by vm.hiddenSongs.collectAsState()
@@ -165,14 +139,8 @@ fun SettingsScreen(vm: PlayerViewModel, nav: (Screen) -> Unit, onBack: (() -> Un
     var minSec by remember(settings.minDurationSec) { mutableFloatStateOf(settings.minDurationSec.toFloat()) }
     var showFolders by remember { mutableStateOf(false) }
     var showHidden by remember { mutableStateOf(false) }
-    val darkEnabled = isDarkPalette(settings)
-    val themeName = remember(settings.themeId) {
-        when (settings.themeId) {
-            "auto" -> "System"
-            "dark", "system" -> "Dark"
-            else -> Palettes.firstOrNull { it.id == settings.themeId }?.name ?: "Dark"
-        }
-    }
+    var showThemeDropdown by remember { mutableStateOf(false) }
+    val activeTheme = remember(settings.themeId) { resolvePalette(settings.themeId) }
 
     val exporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri != null) vm.exportBackup(uri)
@@ -190,15 +158,94 @@ fun SettingsScreen(vm: PlayerViewModel, nav: (Screen) -> Unit, onBack: (() -> Un
         ) {
             SectionHeader("Appearance")
             SettingsGroupCard {
-                SettingSwitchRow(
-                    title = "Dark mode",
-                    subtitle = if (darkEnabled) "Clean dark charcoal surfaces" else "Clean light minimal surfaces",
-                    icon = Icons.Default.DarkMode,
-                    checked = darkEnabled,
-                    onCheckedChange = { wantDark ->
-                        vm.updateSettings { it.copy(themeId = if (wantDark) "system" else "light") }
-                    },
-                )
+                Box(Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { showThemeDropdown = true }
+                            .padding(horizontal = Dimens.ScreenHorizontal, vertical = Dimens.SettingRowVertical),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            imageVector = if (activeTheme.dark) Icons.Default.DarkMode else Icons.Default.LightMode,
+                            contentDescription = null,
+                            modifier = Modifier.size(Dimens.MediumIconSize),
+                            tint = MaterialTheme.colorScheme.primary,
+                        )
+                        Spacer(Modifier.width(Dimens.Space14))
+                        Column(Modifier.weight(1f)) {
+                            Text("Theme", style = MaterialTheme.typography.bodyLarge)
+                            Text(
+                                text = "${activeTheme.name} • ${if (activeTheme.dark) "Dark" else "Light"}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .size(22.dp)
+                                .clip(AppShapes.Pill)
+                                .background(activeTheme.background)
+                                .border(Dimens.BorderHairline, MaterialTheme.colorScheme.outline, AppShapes.Pill),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Spacer(
+                                Modifier
+                                    .size(10.dp)
+                                    .clip(AppShapes.Pill)
+                                    .background(activeTheme.primary),
+                            )
+                        }
+                        Spacer(Modifier.width(Dimens.Space6))
+                        Icon(
+                            imageVector = Icons.Default.ArrowDropDown,
+                            contentDescription = "Choose theme",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    DropdownMenu(
+                        expanded = showThemeDropdown,
+                        onDismissRequest = { showThemeDropdown = false },
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    ) {
+                        Text(
+                            text = "Dark",
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.padding(horizontal = Dimens.Space16, vertical = Dimens.Space6),
+                        )
+                        DarkPalettes.forEach { pal ->
+                            ThemeDropdownItem(
+                                palette = pal,
+                                selected = activeTheme.id == pal.id,
+                                onSelect = {
+                                    vm.updateSettings { it.copy(themeId = pal.id) }
+                                    showThemeDropdown = false
+                                },
+                            )
+                        }
+                        HorizontalDivider(
+                            modifier = Modifier.padding(vertical = Dimens.Space4),
+                            color = MaterialTheme.colorScheme.outlineVariant,
+                        )
+                        Text(
+                            text = "Light",
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.padding(horizontal = Dimens.Space16, vertical = Dimens.Space6),
+                        )
+                        LightPalettes.forEach { pal ->
+                            ThemeDropdownItem(
+                                palette = pal,
+                                selected = activeTheme.id == pal.id,
+                                onSelect = {
+                                    vm.updateSettings { it.copy(themeId = pal.id) }
+                                    showThemeDropdown = false
+                                },
+                            )
+                        }
+                    }
+                }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 val activePlayerStyle = PlayerStyle.fromKey(settings.playerStyle)
                 SettingRow(
@@ -210,7 +257,7 @@ fun SettingsScreen(vm: PlayerViewModel, nav: (Screen) -> Unit, onBack: (() -> Un
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 SettingRow(
                     title = "Themes & backgrounds",
-                    subtitle = "$themeName • Colors, player backdrop, custom image",
+                    subtitle = "${activeTheme.name} • Colors, player backdrop, custom image",
                     icon = Icons.Default.Palette,
                     showChevron = true,
                 ) { nav(Screen.Themes) }
@@ -467,9 +514,61 @@ fun SettingsScreen(vm: PlayerViewModel, nav: (Screen) -> Unit, onBack: (() -> Un
 }
 
 @Composable
+private fun ThemeDropdownItem(
+    palette: Palette,
+    selected: Boolean,
+    onSelect: () -> Unit,
+) {
+    DropdownMenuItem(
+        text = {
+            Text(
+                text = palette.name,
+                style = MaterialTheme.typography.bodyMedium.copy(
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                ),
+                color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+            )
+        },
+        leadingIcon = {
+            Box(
+                modifier = Modifier
+                    .size(22.dp)
+                    .clip(AppShapes.Pill)
+                    .background(palette.background)
+                    .border(
+                        width = if (selected) 2.dp else Dimens.BorderHairline,
+                        color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+                        shape = AppShapes.Pill,
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                Spacer(
+                    Modifier
+                        .size(10.dp)
+                        .clip(AppShapes.Pill)
+                        .background(palette.primary),
+                )
+            }
+        },
+        trailingIcon = {
+            if (selected) {
+                Icon(
+                    imageVector = Icons.Default.Check,
+                    contentDescription = "Selected",
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(Dimens.SmallIconSize),
+                )
+            }
+        },
+        onClick = onSelect,
+    )
+}
+
+@Composable
 fun ThemesScreen(vm: PlayerViewModel, onBack: () -> Unit) {
     val settings by vm.settings.collectAsState()
     var dim by remember(settings.dim) { mutableFloatStateOf(settings.dim) }
+    val activeTheme = remember(settings.themeId) { resolvePalette(settings.themeId) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) vm.setCustomBackground(uri)
     }
@@ -488,45 +587,59 @@ fun ThemesScreen(vm: PlayerViewModel, onBack: () -> Unit) {
         ) {
             SectionHeader("Colors")
             SettingsGroupCard {
-                val choices = Palettes.map { it.id to it.name } + listOf("auto" to "System")
                 Column(
                     Modifier.padding(Dimens.ScreenHorizontal),
                     verticalArrangement = Arrangement.spacedBy(Dimens.Space12),
                 ) {
-                    choices.chunked(4).forEach { row ->
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Dimens.Space12)) {
-                            row.forEach { (id, name) ->
-                                val pal = Palettes.firstOrNull { it.id == id }
-                                val selected = settings.themeId == id || (id == "system" && settings.themeId == "dark")
-                                Column(
-                                    Modifier.weight(1f).clickable { vm.updateSettings { it.copy(themeId = id) } },
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                ) {
-                                    Row(
-                                        Modifier
-                                            .size(Dimens.ThemeSwatchSize)
-                                            .clip(AppShapes.Pill)
-                                            .background(pal?.background ?: MaterialTheme.colorScheme.surfaceVariant)
-                                            .border(
-                                                width = if (selected) Dimens.BorderSelected else Dimens.BorderHairline,
-                                                color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
-                                                shape = AppShapes.Pill,
-                                            ),
-                                        horizontalArrangement = Arrangement.Center,
-                                        verticalAlignment = Alignment.CenterVertically,
+                    listOf("Dark" to DarkPalettes, "Light" to LightPalettes).forEachIndexed { grpIdx, (groupTitle, list) ->
+                        if (grpIdx > 0) {
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        }
+                        Text(
+                            text = groupTitle,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                        list.chunked(3).forEach { row ->
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Dimens.Space12)) {
+                                row.forEach { pal ->
+                                    val selected = activeTheme.id == pal.id
+                                    Column(
+                                        Modifier.weight(1f).clickable { vm.updateSettings { it.copy(themeId = pal.id) } },
+                                        horizontalAlignment = Alignment.CenterHorizontally,
                                     ) {
-                                        Spacer(
+                                        Row(
                                             Modifier
-                                                .size(Dimens.ThemeSwatchInner)
+                                                .size(Dimens.ThemeSwatchSize)
                                                 .clip(AppShapes.Pill)
-                                                .background(pal?.primary ?: MaterialTheme.colorScheme.primary),
+                                                .background(pal.background)
+                                                .border(
+                                                    width = if (selected) Dimens.BorderSelected else Dimens.BorderHairline,
+                                                    color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+                                                    shape = AppShapes.Pill,
+                                                ),
+                                            horizontalArrangement = Arrangement.Center,
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            Spacer(
+                                                Modifier
+                                                    .size(Dimens.ThemeSwatchInner)
+                                                    .clip(AppShapes.Pill)
+                                                    .background(pal.primary),
+                                            )
+                                        }
+                                        Spacer(Modifier.height(Dimens.Space4))
+                                        Text(
+                                            text = pal.name,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            textAlign = TextAlign.Center,
+                                            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 2,
                                         )
                                     }
-                                    Spacer(Modifier.height(Dimens.Space4))
-                                    Text(name, style = MaterialTheme.typography.labelSmall)
                                 }
+                                repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
                             }
-                            repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
                         }
                     }
                 }

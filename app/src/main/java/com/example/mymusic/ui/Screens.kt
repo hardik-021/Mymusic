@@ -164,8 +164,7 @@ fun App(
 
     MyMusicTheme(settings) {
         val darkTheme = isDarkPalette(settings)
-        val contentColor = if (settings.appBg == "image") AppColors.OnOverlay else MaterialTheme.colorScheme.onBackground
-        CompositionLocalProvider(LocalContentColor provides contentColor) {
+        CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onBackground) {
             Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
                 if (settings.appBg == "image") {
                     val bg by rememberCustomBg(settings.bgVersion)
@@ -174,7 +173,7 @@ fun App(
                         Box(
                             Modifier
                                 .fillMaxSize()
-                                .background(AppColors.Scrim.copy(alpha = settings.dim.coerceAtLeast(Dimens.AlphaOverlay))),
+                                .background(customBackgroundOverlayColor(settings)),
                         )
                     }
                 }
