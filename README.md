@@ -20,10 +20,9 @@
   </a>
 </p>
 
-- **`arm64-v8a`:** for almost every phone from the last several years (smaller)
-- **`universal`:** use only if the arm64 one says it is not compatible
+- **`arm64-v8a`** (`v1.0.2`, `2.57 MB`): R8-minified, resource-shrunk, compressed build for modern Android phones (`Android 11+` / API `30+`)
 
-**Verify your download:** `release/SHA256SUMS.txt` (and the release checksums asset) contains the SHA-256 checksums for each APK.
+**Verify your download:** `release/SHA256SUMS.txt` (and the release checksums asset) contains the SHA-256 checksum for the APK.
 
 ### Install steps
 1. Open the [latest release](https://github.com/hardik-021/Mymusic/releases/latest) and download the APK for your device.
@@ -37,15 +36,17 @@
 Verified offline capabilities (no ad SDKs, billing libraries, or analytics trackers in the build):
 
 ### Library & discovery
-- **Songs, Playlists, Folders, Albums & Artists tabs** (with scrollable pager, sorting, and multi-select batch actions)
+- **For you, Songs, Playlists, Folders, Albums & Artists tabs** (scrollable pager, sorting, and multi-select batch actions)
 - **For You home** with Recently played, Most played, Recently added, Favorites, and Monthly Recap preview
 - **Full-screen Search** across songs, albums, and artists with recent search history and filter chips
+- **Floating glass pill mini-player** above the navigation bar with circular cover progress ring, play/pause, and queue access
+- **Last playback restore** saves the current song, position, and queue, resuming paused with shuffle enabled by default
 
 ### Now Playing & audio
 - **3 Now Playing styles** (**Vinyl Classic**, **Sunset Ring**, **Frosted Light**) and a live swipeable **Player theme** picker
 - **Lyrics viewer** with embedded/LRC lookup and synced auto-scroll
 - **Equalizer** presets, bass boost, and virtualizer
-- **Sleep timer** countdown and **playback speed** control (`0.5x`–`2.0x`)
+- **Service-backed Sleep timer** with looping scroll wheels (`hh:mm:ss`), quick presets (`15m`, `30m`, `45m`, `60m`), **Stop when current song ends**, and **playback speed** (`0.5x`–`2.0x`)
 - **Volume boost** (`125%`–`200%` via `LoudnessEnhancer`) with hardware-synced volume slider
 
 ### Files & library tools
@@ -61,14 +62,14 @@ Verified offline capabilities (no ad SDKs, billing libraries, or analytics track
 - **Monthly recap** statistics and top tracks
 - **Listening badges** unlocked from playback milestones
 - **Phone-to-phone transfer** over local Wi-Fi using QR code scanning or PIN
-- **Custom background images** and **dark/light turquoise theme**
+- **Custom background images** and **10-theme dropdown** (Dark: Charcoal, AMOLED Black, Midnight Blue, Deep Purple, Forest; Light: Pure White, Cream, Sky Blue, Mint, Rose) with turquoise accent
 
 ---
 
 ## Tech Stack
 
 - **Language:** Kotlin (`2.0.21`)
-- **UI:** Jetpack Compose (BOM `2024.12.01`), Material 3, Material Icons, `androidx.core:core-splashscreen`
+- **UI:** Jetpack Compose (BOM `2024.12.01`), Material 3, `material-icons-core` + trimmed local vector icons (`AppIcons`), `androidx.palette:palette-ktx`, `androidx.core:core-splashscreen`
 - **Lifecycle & Core:** `androidx.core:core-ktx`, `androidx.activity:activity-compose`, `androidx.lifecycle:lifecycle-viewmodel-compose`, `androidx.lifecycle:lifecycle-runtime-compose`
 - **Audio & Media:** AndroidX Media3 (`media3-common`, `media3-exoplayer`, `media3-session`), Android AudioFX (`Equalizer`, `BassBoost`, `Virtualizer`, `LoudnessEnhancer`)
 - **Tags & Artwork:** `jaudiotagger` (`2.2.3`)
@@ -93,14 +94,14 @@ Verified offline capabilities (no ad SDKs, billing libraries, or analytics track
 ```powershell
 .\gradlew.bat assembleDebug
 ```
-Output: `app/build/outputs/apk/debug/MyMusic-v<versionName>-<abi>-debug.apk`
+Output: `app/build/outputs/apk/debug/MyMusic-v<versionName>-arm64-v8a-debug.apk`
 
-### Signed Release APKs
-Place a `keystore.properties` file at the project root pointing to your release keystore (not committed to git), then run:
+### Signed Release APK (`arm64-v8a`)
+Builds with R8 code shrinking (`isMinifyEnabled = true`), resource shrinking (`isShrinkResources = true`), and compressed dex/native libraries (`useLegacyPackaging = true`), currently using the debug signing config so updates install over existing debug builds without losing data:
 ```powershell
 .\gradlew.bat assembleRelease
 ```
-On macOS/Linux, use `./gradlew` instead of `.\gradlew.bat`.
+Output: `app/build/outputs/apk/release/MyMusic-v<versionName>-arm64-v8a.apk` (currently `v1.0.2`, `2.57 MB`). On macOS/Linux, use `./gradlew` instead of `.\gradlew.bat`.
 
 ---
 
@@ -124,5 +125,5 @@ On macOS/Linux, use `./gradlew` instead of `.\gradlew.bat`.
 ## Project Structure
 
 - `app/src/main/java/com/example/mymusic/` — Core application & playback layer (`MainActivity`, `PlaybackService`, `PlayerViewModel`, `MusicWidgetProvider`, `Song`, `Store`, `EqEngine`, `Lyrics`, `TagWriter`, `Recap`, `Badges`, `TransferEngine`, `RingtoneSetter`)
-- `app/src/main/java/com/example/mymusic/ui/` — Material 3 Compose design system (`Color`, `Type`, `Shape`, `Dimens`, `Theme`, `Components`), navigation & tabs (`Nav`, `Screens`, `Drawer`, `Home`, `Detail`, `QueueSearch`), Now Playing (`NowPlaying`, `NowPlayingStyles`, `NowPlayingMenu`), and feature screens (`Settings`, `AboutScreen`, `Recap`, `Badges`, `Transfer`, `Dialogs`, `StartupIntro`, `Art`)
-- `app/src/main/res/` — Adaptive & monochrome launcher icons, splash screen theme, widget layouts & provider metadata, raw keep rules, and localized strings (`strings.xml`)
+- `app/src/main/java/com/example/mymusic/ui/` — Material 3 Compose design system (`Color`, `Type`, `Shape`, `Dimens`, `Theme`, `Components`, `AppIcons`, `GlassFeedback`), navigation & tabs (`Nav`, `Screens`, `Drawer`, `Home`, `Detail`, `QueueSearch`), Now Playing (`NowPlaying`, `NowPlayingStyles`, `NowPlayingMenu`), and feature screens (`Settings`, `AboutScreen`, `Recap`, `Badges`, `Transfer`, `Dialogs`, `ImageCropScreen`, `StartupIntro`, `Art`)
+- `app/src/main/res/` — WebP adaptive & monochrome launcher icons and brand logo, splash screen theme, widget layouts & provider metadata, raw keep rules, and localized strings (`strings.xml`)
