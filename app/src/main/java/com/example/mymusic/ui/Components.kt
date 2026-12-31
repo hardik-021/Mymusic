@@ -11,6 +11,7 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
@@ -87,10 +88,25 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -937,18 +953,60 @@ fun MiniPlayer(
     val progress = if (ui.durationMs > 0L) (posMs.toFloat() / ui.durationMs.toFloat()).coerceIn(0f, 1f) else 0f
     var dragTotalX by remember(song.id) { mutableFloatStateOf(0f) }
     val swipePx = with(LocalDensity.current) { Dimens.ArtSwipeThreshold.toPx() }
+    val scheme = MaterialTheme.colorScheme
+    val isDarkSurface = scheme.surfaceContainer.luminance() < 0.5f
+    val glassTop = scheme.surfaceContainerHigh.copy(alpha = if (isDarkSurface) 0.84f else 0.90f)
+    val glassBottom = scheme.surfaceContainer.copy(alpha = if (isDarkSurface) 0.92f else 0.82f)
+    val glassHighlight = Color.White.copy(alpha = if (isDarkSurface) 0.08f else 0.40f)
+    val borderColor = if (isDarkSurface) {
+        Color.White.copy(alpha = 0.20f)
+    } else {
+        scheme.outline.copy(alpha = 0.26f)
+    }
+    val ringTrackColor = scheme.onSurface.copy(alpha = 0.14f)
+    val ringProgressColor = scheme.primary
+    val shadowColor = Color.Black.copy(alpha = if (isDarkSurface) 0.42f else 0.18f)
 
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        contentColor = MaterialTheme.colorScheme.onSurface,
-        shadowElevation = Dimens.BottomNavElevation,
-        tonalElevation = Dimens.ElevationNone,
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .padding(horizontal = Dimens.Space12)
+            .padding(bottom = Dimens.Space8),
     ) {
-        Column(
+        Surface(
             modifier = Modifier
                 .fillMaxWidth()
-                .navigationBarsPadding()
+                .drawBehind {
+                    val radius = size.height / 2f
+                    val cr = CornerRadius(radius, radius)
+                    val pillPath = Path().apply {
+                        addRoundRect(RoundRect(Rect(Offset.Zero, size), cr))
+                    }
+                    drawIntoCanvas { canvas ->
+                        canvas.save()
+                        canvas.clipPath(pillPath, ClipOp.Difference)
+                        val frameworkPaint = Paint().asFrameworkPaint().apply {
+                            isAntiAlias = true
+                            color = shadowColor.toArgb()
+                            maskFilter = android.graphics.BlurMaskFilter(
+                                12.dp.toPx(),
+                                android.graphics.BlurMaskFilter.Blur.NORMAL,
+                            )
+                        }
+                        canvas.nativeCanvas.drawRoundRect(
+                            0f,
+                            4.dp.toPx(),
+                            size.width,
+                            size.height + 4.dp.toPx(),
+                            radius,
+                            radius,
+                            frameworkPaint,
+                        )
+                        canvas.restore()
+                    }
+                }
+                .clip(AppShapes.Pill)
                 .clickable(onClick = onOpen)
                 .pointerInput(song.id) {
                     detectHorizontalDragGestures(
@@ -965,40 +1023,54 @@ fun MiniPlayer(
                         },
                     )
                 },
+            shape = AppShapes.Pill,
+            color = Color.Transparent,
+            contentColor = scheme.onSurface,
+            border = BorderStroke(Dimens.BorderHairline, borderColor),
+            tonalElevation = Dimens.ElevationNone,
         ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(Dimens.MiniPlayerTopProgressHeight)
-                    .background(MaterialTheme.colorScheme.onSurface.copy(alpha = Dimens.AlphaSubtleTint)),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxHeight()
-                        .fillMaxWidth(progress)
-                        .background(MaterialTheme.colorScheme.primary),
-                )
-            }
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = Dimens.Space14, vertical = Dimens.Space8),
+                    .background(Brush.verticalGradient(listOf(glassTop, glassBottom)))
+                    .background(Brush.verticalGradient(listOf(glassHighlight, Color.Transparent)))
+                    .padding(start = Dimens.Space8, end = Dimens.Space6, top = Dimens.Space8, bottom = Dimens.Space8),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(
-                    modifier = Modifier
-                        .size(Dimens.MiniPlayerDockedArt)
-                        .clip(AppShapes.Pill)
-                        .background(AppColors.VinylDisc)
-                        .border(Dimens.Space2, MaterialTheme.colorScheme.outline, AppShapes.Pill)
-                        .padding(Dimens.Space4),
+                    modifier = Modifier.size(48.dp),
                     contentAlignment = Alignment.Center,
                 ) {
+                    Canvas(Modifier.fillMaxSize()) {
+                        val strokePx = 2.5.dp.toPx()
+                        val inset = strokePx / 2f
+                        val arcSize = Size(size.width - strokePx, size.height - strokePx)
+                        drawArc(
+                            color = ringTrackColor,
+                            startAngle = 0f,
+                            sweepAngle = 360f,
+                            useCenter = false,
+                            topLeft = Offset(inset, inset),
+                            size = arcSize,
+                            style = Stroke(width = strokePx),
+                        )
+                        if (progress > 0f) {
+                            drawArc(
+                                color = ringProgressColor,
+                                startAngle = -90f,
+                                sweepAngle = 360f * progress,
+                                useCenter = false,
+                                topLeft = Offset(inset, inset),
+                                size = arcSize,
+                                style = Stroke(width = strokePx, cap = StrokeCap.Round),
+                            )
+                        }
+                    }
                     AlbumArt(
                         song = song,
                         version = artVersion,
                         px = 160,
-                        modifier = Modifier.fillMaxSize().rotate(rotationDeg),
+                        modifier = Modifier.size(40.dp).rotate(rotationDeg),
                         corner = Dimens.CircleClipRadius,
                     )
                 }
@@ -1009,16 +1081,17 @@ fun MiniPlayer(
                         maxLines = 1,
                         modifier = Modifier.basicMarquee(),
                         style = MaterialTheme.typography.titleSmall,
+                        color = scheme.onSurface,
                     )
                     Text(
-                        text = song.displaySubtitle(),
+                        text = song.displayArtist(),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = scheme.onSurfaceVariant,
                     )
                 }
-                Spacer(Modifier.width(Dimens.Space8))
+                Spacer(Modifier.width(Dimens.Space6))
                 val (miniPlayMod, triggerMiniPlay) = rememberButtonLabelAnchor(if (ui.isPlaying) "Pause" else "Play")
                 Box(
                     modifier = Modifier.size(48.dp).then(miniPlayMod),
@@ -1029,16 +1102,16 @@ fun MiniPlayer(
                             triggerMiniPlay()
                             vm.togglePlay()
                         },
-                        modifier = Modifier.size(40.dp),
+                        modifier = Modifier.size(38.dp),
                         shape = AppShapes.Pill,
-                        color = Color.Transparent,
-                        border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f)),
+                        color = scheme.primary,
+                        contentColor = scheme.onPrimary,
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
                                 imageVector = if (ui.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
                                 contentDescription = if (ui.isPlaying) "Pause" else "Play",
-                                modifier = Modifier.size(22.dp),
+                                modifier = Modifier.size(21.dp),
                             )
                         }
                     }
@@ -1047,6 +1120,7 @@ fun MiniPlayer(
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.QueueMusic,
                         contentDescription = "Queue",
+                        tint = scheme.onSurface,
                     )
                 }
             }

@@ -344,7 +344,7 @@ private fun Main(
 
     val density = LocalDensity.current
     val navBarBottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    val estimatedMiniHeight = if (showMiniPlayer) Dimens.MiniPlayerHeight + navBarBottomInset else navBarBottomInset
+    val estimatedMiniHeight = if (showMiniPlayer) Dimens.MiniPlayerHeight + Dimens.Space8 + navBarBottomInset else navBarBottomInset
     var measuredMiniPx by remember { mutableIntStateOf(0) }
     val bottomClearance = if (showMiniPlayer) {
         val hDp = if (measuredMiniPx > 0) with(density) { measuredMiniPx.toDp() } else estimatedMiniHeight
@@ -444,7 +444,7 @@ private fun Main(
                 }
             }
 
-            // Docked full-width mini player (no floating pill)
+            // Floating glass pill mini player
             AnimatedVisibility(
                 visible = showMiniPlayer,
                 modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth(),
