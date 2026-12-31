@@ -22,6 +22,9 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.gestures.snapping.SnapLayoutInfoProvider
+import androidx.compose.foundation.gestures.snapping.SnapPosition
+import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -49,11 +52,14 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
+import androidx.compose.material.icons.filled.Alarm
 import androidx.compose.material.icons.filled.Bedtime
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Equalizer
 import androidx.compose.material.icons.filled.Favorite
@@ -62,8 +68,10 @@ import androidx.compose.material.icons.filled.Forward10
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Lyrics
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.RepeatOne
 import androidx.compose.material.icons.filled.Replay10
@@ -71,9 +79,10 @@ import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.filled.Speed
-import androidx.compose.material.icons.filled.TimerOff
+import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -84,6 +93,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -104,8 +114,10 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -118,6 +130,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -126,6 +139,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -142,9 +156,11 @@ import com.example.mymusic.PlayerStyle
 import com.example.mymusic.PlayerUi
 import com.example.mymusic.PlayerViewModel
 import com.example.mymusic.Settings
+import com.example.mymusic.SleepTimerState
 import com.example.mymusic.Song
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.abs
@@ -186,7 +202,8 @@ fun NowPlaying(
         onDispose { view.keepScreenOn = false }
     }
 
-    val sleep by vm.sleepRemaining.collectAsState()
+    val sleepState by vm.sleepState.collectAsState()
+    val sleep = if (sleepState.active) sleepState.remainingMs else null
     val favs by vm.favorites.collectAsState()
     var pos by remember { mutableLongStateOf(0L) }
     var dragging by remember { mutableStateOf(false) }
@@ -407,6 +424,7 @@ fun NowPlaying(
                                 NowPlayingTitleAndArtist(song, baseContent, secondaryContent)
                                 NowPlayingActionIconRow(
                                     isFavorite = song.id in favs,
+                                    sleepActive = sleepState.active,
                                     sleepRemaining = sleep,
                                     accent = accent,
                                     baseContent = baseContent,
@@ -508,6 +526,7 @@ fun NowPlaying(
                                 NowPlayingTitleAndArtist(song, baseContent, secondaryContent)
                                 NowPlayingActionIconRow(
                                     isFavorite = song.id in favs,
+                                    sleepActive = sleepState.active,
                                     sleepRemaining = sleep,
                                     accent = accent,
                                     baseContent = baseContent,
@@ -607,8 +626,12 @@ fun NowPlaying(
     }
     if (showSleep) {
         SleepTimerSheet(
-            sleepRemainingMs = sleep,
-            onSelect = { mins -> vm.setSleepTimer(mins); showSleep = false },
+            sleepState = sleepState,
+            accentColor = accent,
+            onAccentColor = if (effectiveDark) AppColors.DarkTurquoiseOnPrimary else Color.White,
+            onStartDuration = { ms -> vm.startSleepTimerDuration(ms); showSleep = false },
+            onStartSongEnd = { vm.startSleepTimerEndOfSong(); showSleep = false },
+            onStopTimer = { vm.cancelSleepTimer(); showSleep = false },
             onDismiss = { showSleep = false },
         )
     }
@@ -620,7 +643,7 @@ fun NowPlaying(
             song = song,
             artVersion = artVersion,
             speed = ui.speed,
-            sleepRemainingMs = sleep,
+            sleepState = sleepState,
             settings = settings,
             eqPreset = eqPreset,
             eqEnabled = eqEnabled,
@@ -954,6 +977,7 @@ private fun NowPlayingTitleAndArtist(
 @Composable
 private fun NowPlayingActionIconRow(
     isFavorite: Boolean,
+    sleepActive: Boolean,
     sleepRemaining: Long?,
     accent: Color,
     baseContent: Color,
@@ -996,8 +1020,12 @@ private fun NowPlayingActionIconRow(
         LabeledIconButton(label = "Sleep timer", onClick = onSleep) {
             Icon(
                 imageVector = Icons.Default.Bedtime,
-                contentDescription = if (sleepRemaining != null) "Sleep timer (${fmtTime(sleepRemaining)})" else "Sleep timer",
-                tint = if (sleepRemaining != null) accent else baseContent.copy(alpha = 0.85f),
+                contentDescription = if (sleepActive) {
+                    sleepRemaining?.let { "Sleep timer (${fmtTime(it)})" } ?: "Sleep timer active"
+                } else {
+                    "Sleep timer"
+                },
+                tint = if (sleepActive) accent else baseContent.copy(alpha = 0.85f),
             )
         }
         LabeledIconButton(label = "Queue", onClick = onQueue) {
@@ -1536,60 +1564,447 @@ fun EqualizerDialog(
     }
 }
 
+private fun fmtSleepCountdown(ms: Long): String {
+    val totalSec = (ms / 1000L).coerceAtLeast(0L)
+    val h = totalSec / 3600L
+    val m = (totalSec % 3600L) / 60L
+    val s = totalSec % 60L
+    return if (h > 0L) "%02d:%02d:%02d".format(h, m, s) else "%02d:%02d".format(m, s)
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SleepTimerSheet(
-    sleepRemainingMs: Long?,
-    onSelect: (Int?) -> Unit,
+    sleepState: SleepTimerState,
+    accentColor: Color = MaterialTheme.colorScheme.primary,
+    onAccentColor: Color = MaterialTheme.colorScheme.onPrimary,
+    onStartDuration: (Long) -> Unit,
+    onStartSongEnd: () -> Unit,
+    onStopTimer: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val scheme = MaterialTheme.colorScheme
+    val initialSeconds = remember {
+        if (sleepState.active && !sleepState.stopAtSongEnd && (sleepState.remainingMs ?: 0L) > 0L) {
+            ((sleepState.remainingMs ?: 0L) / 1000L).toInt().coerceIn(0, 23 * 3600 + 59 * 60 + 59)
+        } else {
+            15 * 60
+        }
+    }
+    var hours by remember { mutableIntStateOf(initialSeconds / 3600) }
+    var minutes by remember { mutableIntStateOf((initialSeconds % 3600) / 60) }
+    var seconds by remember { mutableIntStateOf(initialSeconds % 60) }
+    var stopAtSongEnd by remember { mutableStateOf(sleepState.active && sleepState.stopAtSongEnd) }
+    var wheelSyncToken by remember { mutableIntStateOf(0) }
+
+    val selectedTotalSec = hours * 3600L + minutes * 60L + seconds
+    val canStart = stopAtSongEnd || selectedTotalSec > 0L
+
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         shape = AppShapes.BottomSheet,
-        containerColor = MaterialTheme.colorScheme.surfaceContainer,
-        contentColor = MaterialTheme.colorScheme.onSurface,
+        containerColor = scheme.surfaceContainer,
+        contentColor = scheme.onSurface,
+        scrimColor = Color.Black.copy(alpha = 0.58f),
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .navigationBarsPadding(),
+                .navigationBarsPadding()
+                .padding(horizontal = Dimens.ScreenHorizontal)
+                .padding(bottom = Dimens.Space18),
+            verticalArrangement = Arrangement.spacedBy(Dimens.Space14),
         ) {
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = Dimens.ScreenHorizontal, end = Dimens.Space8, bottom = Dimens.Space12),
+                modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(Icons.Default.Bedtime, null, tint = MaterialTheme.colorScheme.primary)
+                Icon(Icons.Default.Bedtime, contentDescription = null, tint = accentColor)
                 Spacer(Modifier.width(Dimens.Space10))
                 Column(Modifier.weight(1f)) {
-                    Text("Sleep timer", style = MaterialTheme.typography.titleMedium)
-                    Text(
-                        text = if (sleepRemainingMs != null) "Pauses playback in ${fmtTime(sleepRemainingMs)}" else "Stop playback automatically",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = if (sleepRemainingMs != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                TextButton(onClick = onDismiss) { Text("Close") }
-            }
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = Dimens.Space8),
-            ) {
-                listOf<Pair<String, Int?>>("Off" to null, "15 minutes" to 15, "30 minutes" to 30, "45 minutes" to 45, "60 minutes" to 60)
-                    .forEach { (label, mins) ->
-                        val isOff = mins == null && sleepRemainingMs == null
-                        SheetActionRow(
-                            icon = if (mins == null) Icons.Default.TimerOff else Icons.Default.Bedtime,
-                            label = label,
-                            accented = isOff,
-                            onClick = { onSelect(mins) },
+                    Text("Stop music after", style = MaterialTheme.typography.titleLarge)
+                    if (!sleepState.active) {
+                        Text(
+                            text = "Choose duration or end of current song",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = scheme.onSurfaceVariant,
                         )
                     }
+                }
+            }
+
+            if (sleepState.active) {
+                Surface(
+                    shape = AppShapes.SmallCard,
+                    color = accentColor.copy(alpha = 0.14f),
+                    border = BorderStroke(Dimens.BorderHairline, accentColor.copy(alpha = 0.45f)),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(Dimens.Space14),
+                        verticalArrangement = Arrangement.spacedBy(Dimens.Space10),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    text = if (sleepState.stopAtSongEnd) "Stopping at end of current song" else "Time remaining",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = accentColor,
+                                )
+                                val rem = sleepState.remainingMs
+                                if (rem != null) {
+                                    Text(
+                                        text = if (sleepState.stopAtSongEnd) "Track ends in ${fmtSleepCountdown(rem)}" else fmtSleepCountdown(rem),
+                                        style = MaterialTheme.typography.headlineSmall.copy(
+                                            fontWeight = FontWeight.Bold,
+                                            fontFeatureSettings = "tnum",
+                                        ),
+                                        color = scheme.onSurface,
+                                    )
+                                }
+                            }
+                            Button(
+                                onClick = onStopTimer,
+                                shape = AppShapes.Pill,
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = scheme.error,
+                                    contentColor = scheme.onError,
+                                ),
+                            ) {
+                                Icon(Icons.Default.Stop, contentDescription = null, modifier = Modifier.size(Dimens.SmallIconSize))
+                                Spacer(Modifier.width(Dimens.Space6))
+                                Text("STOP TIMER", style = MaterialTheme.typography.labelLarge)
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Three looping/snapping scroll wheels: Hours : Minutes : Seconds
+            Surface(
+                shape = AppShapes.Card,
+                color = scheme.surfaceContainerHigh,
+                border = BorderStroke(Dimens.BorderHairline, scheme.outlineVariant),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = Dimens.Space12, vertical = Dimens.Space12),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center,
+                ) {
+                    WheelNumberPicker(
+                        value = hours,
+                        count = 24,
+                        label = "hr",
+                        syncToken = wheelSyncToken,
+                        accentColor = accentColor,
+                        onValueChange = {
+                            hours = it
+                            if (stopAtSongEnd) stopAtSongEnd = false
+                        },
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(
+                        text = ":",
+                        style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
+                        color = scheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = Dimens.Space14),
+                    )
+                    WheelNumberPicker(
+                        value = minutes,
+                        count = 60,
+                        label = "min",
+                        syncToken = wheelSyncToken,
+                        accentColor = accentColor,
+                        onValueChange = {
+                            minutes = it
+                            if (stopAtSongEnd) stopAtSongEnd = false
+                        },
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(
+                        text = ":",
+                        style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
+                        color = scheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = Dimens.Space14),
+                    )
+                    WheelNumberPicker(
+                        value = seconds,
+                        count = 60,
+                        label = "sec",
+                        syncToken = wheelSyncToken,
+                        accentColor = accentColor,
+                        onValueChange = {
+                            seconds = it
+                            if (stopAtSongEnd) stopAtSongEnd = false
+                        },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+
+            // Preset cards: 15m, 30m, 45m, 60m with alarm clock icon
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(Dimens.Space8),
+            ) {
+                listOf(15, 30, 45, 60).forEach { mins ->
+                    val targetSec = mins * 60L
+                    val selected = !stopAtSongEnd && selectedTotalSec == targetSec
+                    Surface(
+                        onClick = {
+                            stopAtSongEnd = false
+                            hours = mins / 60
+                            minutes = mins % 60
+                            seconds = 0
+                            wheelSyncToken++
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 56.dp),
+                        shape = AppShapes.SmallCard,
+                        color = if (selected) accentColor.copy(alpha = 0.16f) else scheme.surfaceContainerHigh,
+                        contentColor = if (selected) accentColor else scheme.onSurface,
+                        border = BorderStroke(
+                            width = if (selected) 1.5.dp else Dimens.BorderHairline,
+                            color = if (selected) accentColor else scheme.outlineVariant,
+                        ),
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(vertical = Dimens.Space10, horizontal = Dimens.Space4),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Alarm,
+                                contentDescription = null,
+                                modifier = Modifier.size(Dimens.SmallIconSize),
+                                tint = if (selected) accentColor else scheme.onSurfaceVariant,
+                            )
+                            Spacer(Modifier.height(Dimens.Space4))
+                            Text(
+                                text = "${mins}m",
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Stop when current song ends option
+            Surface(
+                onClick = { stopAtSongEnd = !stopAtSongEnd },
+                shape = AppShapes.SmallCard,
+                color = if (stopAtSongEnd) accentColor.copy(alpha = 0.16f) else scheme.surfaceContainerHigh,
+                contentColor = scheme.onSurface,
+                border = BorderStroke(
+                    width = if (stopAtSongEnd) 1.5.dp else Dimens.BorderHairline,
+                    color = if (stopAtSongEnd) accentColor else scheme.outlineVariant,
+                ),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = Dimens.Space14, vertical = Dimens.Space12),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.MusicNote,
+                        contentDescription = null,
+                        tint = if (stopAtSongEnd) accentColor else scheme.onSurfaceVariant,
+                        modifier = Modifier.size(Dimens.MediumIconSize),
+                    )
+                    Spacer(Modifier.width(Dimens.Space12))
+                    Text(
+                        text = "Stop when current song ends",
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = if (stopAtSongEnd) accentColor else scheme.onSurface,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Icon(
+                        imageVector = if (stopAtSongEnd) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
+                        contentDescription = if (stopAtSongEnd) "Selected" else "Not selected",
+                        tint = if (stopAtSongEnd) accentColor else scheme.onSurfaceVariant,
+                    )
+                }
+            }
+
+            // CANCEL and START pill buttons above the navigation bar
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(Dimens.Space12),
+            ) {
+                OutlinedButton(
+                    onClick = onDismiss,
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(48.dp),
+                    shape = AppShapes.Pill,
+                    border = BorderStroke(Dimens.BorderHairline, scheme.outline),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = scheme.onSurface),
+                ) {
+                    Text("CANCEL", style = MaterialTheme.typography.labelLarge)
+                }
+                Button(
+                    onClick = {
+                        if (stopAtSongEnd) {
+                            onStartSongEnd()
+                        } else if (selectedTotalSec > 0L) {
+                            onStartDuration(selectedTotalSec * 1000L)
+                        }
+                    },
+                    enabled = canStart,
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(48.dp),
+                    shape = AppShapes.Pill,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = accentColor,
+                        contentColor = onAccentColor,
+                        disabledContainerColor = scheme.surfaceContainerHighest,
+                        disabledContentColor = scheme.onSurfaceVariant.copy(alpha = 0.45f),
+                    ),
+                ) {
+                    Text("START", style = MaterialTheme.typography.labelLarge)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun WheelNumberPicker(
+    value: Int,
+    count: Int,
+    label: String,
+    syncToken: Int,
+    accentColor: Color,
+    onValueChange: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val itemHeight = 44.dp
+    val totalLoops = 1000
+    val virtualCount = count * totalLoops
+    val midStart = count * (totalLoops / 2)
+    val scope = rememberCoroutineScope()
+    val haptic = LocalHapticFeedback.current
+    val scheme = MaterialTheme.colorScheme
+    val latestOnChange by rememberUpdatedState(onValueChange)
+    val latestValue by rememberUpdatedState(value)
+
+    val listState = rememberLazyListState(initialFirstVisibleItemIndex = midStart + value.coerceIn(0, count - 1))
+    val snapLayoutInfoProvider = remember(listState) {
+        SnapLayoutInfoProvider(listState, SnapPosition.Center)
+    }
+    val flingBehavior = rememberSnapFlingBehavior(snapLayoutInfoProvider)
+
+    var lastCenteredVirtualIdx by remember { mutableIntStateOf(midStart + value.coerceIn(0, count - 1)) }
+    var ignoreNextProgrammaticScroll by remember { mutableStateOf(false) }
+
+    LaunchedEffect(syncToken) {
+        if (syncToken > 0) {
+            val targetMod = latestValue.coerceIn(0, count - 1)
+            val baseBlock = (lastCenteredVirtualIdx / count) * count
+            val candidates = listOf(baseBlock - count + targetMod, baseBlock + targetMod, baseBlock + count + targetMod)
+            val nearest = candidates.minByOrNull { abs(it - lastCenteredVirtualIdx) } ?: (midStart + targetMod)
+            ignoreNextProgrammaticScroll = true
+            listState.animateScrollToItem(nearest.coerceIn(0, virtualCount - 1))
+            lastCenteredVirtualIdx = nearest
+            ignoreNextProgrammaticScroll = false
+        }
+    }
+
+    LaunchedEffect(listState) {
+        snapshotFlow {
+            val info = listState.layoutInfo
+            val center = (info.viewportStartOffset + info.viewportEndOffset) / 2
+            info.visibleItemsInfo.minByOrNull { abs((it.offset + it.size / 2) - center) }?.index
+        }
+            .distinctUntilChanged()
+            .collect { centeredIdx ->
+                if (centeredIdx != null) {
+                    lastCenteredVirtualIdx = centeredIdx
+                    val modVal = ((centeredIdx % count) + count) % count
+                    if (!ignoreNextProgrammaticScroll && modVal != latestValue) {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        latestOnChange(modVal)
+                    }
+                }
+            }
+    }
+
+    Column(
+        modifier = modifier,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = scheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(Dimens.Space4))
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(itemHeight * 3),
+            contentAlignment = Alignment.Center,
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = Dimens.Space6)
+                    .height(itemHeight)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(scheme.surfaceContainer)
+                    .border(Dimens.BorderHairline, accentColor.copy(alpha = 0.50f), RoundedCornerShape(12.dp)),
+            )
+            LazyColumn(
+                state = listState,
+                flingBehavior = flingBehavior,
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(vertical = itemHeight),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                items(virtualCount) { index ->
+                    val num = index % count
+                    val isSelected = num == value && abs(index - lastCenteredVirtualIdx) <= 1
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(itemHeight)
+                            .clickable {
+                                scope.launch { listState.animateScrollToItem(index) }
+                            },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = "%02d".format(num),
+                            style = if (isSelected) {
+                                MaterialTheme.typography.headlineSmall.copy(
+                                    fontSize = 24.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    fontFeatureSettings = "tnum",
+                                )
+                            } else {
+                                MaterialTheme.typography.titleMedium.copy(
+                                    fontSize = 17.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    fontFeatureSettings = "tnum",
+                                )
+                            },
+                            color = if (isSelected) scheme.onSurface else scheme.onSurfaceVariant.copy(alpha = 0.36f),
+                        )
+                    }
+                }
             }
         }
     }

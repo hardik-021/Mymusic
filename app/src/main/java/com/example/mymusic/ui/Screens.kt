@@ -231,7 +231,8 @@ private fun Main(
     val artVersion by vm.artVersion.collectAsState()
     val busy by vm.busy.collectAsState()
     val settings by vm.settings.collectAsState()
-    val sleep by vm.sleepRemaining.collectAsState()
+    val sleepState by vm.sleepState.collectAsState()
+    val sleep = if (sleepState.active) sleepState.remainingMs else null
     val recap by vm.currentMonthRecap.collectAsState()
     val history by vm.history.collectAsState()
     val monthlyTimeMs by vm.monthlyTimeMs.collectAsState()
@@ -525,8 +526,10 @@ private fun Main(
 
             if (showSleepSheet) {
                 SleepTimerSheet(
-                    sleepRemainingMs = sleep,
-                    onSelect = { mins -> vm.setSleepTimer(mins); showSleepSheet = false },
+                    sleepState = sleepState,
+                    onStartDuration = { ms -> vm.startSleepTimerDuration(ms); showSleepSheet = false },
+                    onStartSongEnd = { vm.startSleepTimerEndOfSong(); showSleepSheet = false },
+                    onStopTimer = { vm.cancelSleepTimer(); showSleepSheet = false },
                     onDismiss = { showSleepSheet = false },
                 )
             }

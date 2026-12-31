@@ -82,6 +82,7 @@ import androidx.core.content.ContextCompat
 import com.example.mymusic.EqEngine
 import com.example.mymusic.PlayerViewModel
 import com.example.mymusic.Settings
+import com.example.mymusic.SleepTimerState
 import com.example.mymusic.Song
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -93,7 +94,7 @@ fun NowPlayingMoreSheet(
     song: Song,
     artVersion: Int,
     speed: Float,
-    sleepRemainingMs: Long?,
+    sleepState: SleepTimerState,
     settings: Settings,
     eqPreset: String,
     eqEnabled: Boolean,
@@ -333,7 +334,11 @@ fun NowPlayingMoreSheet(
             GlassMenuRow(
                 icon = Icons.Default.Bedtime,
                 label = "Sleep timer",
-                trailingValue = sleepRemainingMs?.let(::fmtTime) ?: "Off",
+                trailingValue = when {
+                    !sleepState.active -> "Off"
+                    sleepState.stopAtSongEnd -> sleepState.remainingMs?.let { "Song end • ${fmtTime(it)}" } ?: "Song end"
+                    else -> sleepState.remainingMs?.let(::fmtTime) ?: "On"
+                },
                 onClick = {
                     onDismiss()
                     onOpenSleepTimer()

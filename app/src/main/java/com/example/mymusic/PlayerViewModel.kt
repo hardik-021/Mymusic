@@ -146,13 +146,15 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     // ---------------- player ----------------
     private val _ui = MutableStateFlow(PlayerUi())
     val ui: StateFlow<PlayerUi> = _ui.asStateFlow()
-    val sleepRemaining = MutableStateFlow<Long?>(null)
+    val sleepState: StateFlow<SleepTimerState> = PlaybackService.sleepState
+    val sleepRemaining: StateFlow<Long?> = PlaybackService.sleepState.map {
+        if (it.active) it.remainingMs else null
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
     private var controller: MediaController? = null
     private var connecting = false
     private var pendingPlay: Pair<List<Song>, Int>? = null
     private var libraryLoadedOnce = false
     private var restoredOnce = false
-    private var sleepJob: Job? = null
     private var cachedQueue: List<Song> = emptyList()
 
     // ---------------- messages / dialogs ----------------
@@ -406,19 +408,26 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---------------- sleep timer ----------------
     fun setSleepTimer(minutes: Int?) {
-        sleepJob?.cancel()
-        sleepRemaining.value = null
-        if (minutes == null) return
-        sleepJob = viewModelScope.launch {
-            var left = minutes * 60_000L
-            while (left > 0) {
-                sleepRemaining.value = left
-                delay(1000)
-                left -= 1000
-            }
-            sleepRemaining.value = null
-            controller?.pause()
+        if (minutes == null || minutes <= 0) cancelSleepTimer()
+        else startSleepTimerDuration(minutes * 60_000L)
+    }
+
+    fun startSleepTimerDuration(durationMs: Long) {
+        if (durationMs <= 0L) {
+            cancelSleepTimer()
+            return
         }
+        ensureConnected()
+        PlaybackService.startDurationSleepTimer(durationMs)
+    }
+
+    fun startSleepTimerEndOfSong() {
+        ensureConnected()
+        PlaybackService.startSongEndSleepTimer()
+    }
+
+    fun cancelSleepTimer() {
+        PlaybackService.cancelSleepTimer()
     }
 
     // ---------------- favorites / playlists / hidden ----------------

@@ -48,11 +48,20 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.concurrent.Executors
+
+data class SleepTimerState(
+    val active: Boolean = false,
+    val stopAtSongEnd: Boolean = false,
+    val remainingMs: Long? = null,
+)
 
 class PlaybackService : MediaSessionService() {
     companion object {
@@ -78,6 +87,44 @@ class PlaybackService : MediaSessionService() {
         @Volatile
         var userDisabledShuffleInSession: Boolean = false
 
+        private val _sleepState = MutableStateFlow(SleepTimerState())
+        val sleepState: StateFlow<SleepTimerState> = _sleepState.asStateFlow()
+
+        @Volatile
+        private var sleepDeadlineElapsedMs: Long? = null
+
+        @Volatile
+        private var sleepAtSongEnd: Boolean = false
+
+        fun startDurationSleepTimer(durationMs: Long) {
+            if (durationMs <= 0L) {
+                cancelSleepTimer()
+                return
+            }
+            sleepAtSongEnd = false
+            val deadline = SystemClock.elapsedRealtime() + durationMs
+            sleepDeadlineElapsedMs = deadline
+            _sleepState.value = SleepTimerState(active = true, stopAtSongEnd = false, remainingMs = durationMs)
+            active?.restartSleepTicker()
+        }
+
+        fun startSongEndSleepTimer() {
+            sleepDeadlineElapsedMs = null
+            sleepAtSongEnd = true
+            val p = active?.session?.player
+            val rem = if (p != null && p.duration > 0L) (p.duration - p.currentPosition).coerceAtLeast(0L) else null
+            _sleepState.value = SleepTimerState(active = true, stopAtSongEnd = true, remainingMs = rem)
+            active?.restartSleepTicker()
+        }
+
+        fun cancelSleepTimer() {
+            sleepDeadlineElapsedMs = null
+            sleepAtSongEnd = false
+            _sleepState.value = SleepTimerState()
+            active?.sleepTickerJob?.cancel()
+            active?.sleepTickerJob = null
+        }
+
         fun notifyLibraryChanged(ctx: Context, newArtVersion: Int) {
             artVersion = newArtVersion
             active?.syncWidget() ?: MusicWidgetProvider.refreshAll(ctx)
@@ -90,6 +137,7 @@ class PlaybackService : MediaSessionService() {
     private var bitmapExecutor: ListeningExecutorService? = null
     private var loadJob: Job? = null
     private var widgetTickerJob: Job? = null
+    private var sleepTickerJob: Job? = null
     private var playStartedAtElapsedMs: Long? = null
 
     @OptIn(UnstableApi::class)
@@ -128,9 +176,15 @@ class PlaybackService : MediaSessionService() {
                 if (playbackState == Player.STATE_READY || playbackState == Player.STATE_ENDED) {
                     suppressSnapshotSave = false
                 }
+                if (playbackState == Player.STATE_ENDED && sleepAtSongEnd) {
+                    triggerSongEndSleep(player)
+                }
             }
 
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                if (sleepAtSongEnd && (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO || reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT)) {
+                    triggerSongEndSleep(player)
+                }
                 flushActiveListeningTime()
                 mediaItem?.let { item ->
                     val id = item.mediaId.toLongOrNull()
@@ -186,6 +240,9 @@ class PlaybackService : MediaSessionService() {
                 newPosition: Player.PositionInfo,
                 reason: Int,
             ) {
+                if (sleepAtSongEnd && reason == Player.DISCONTINUITY_REASON_AUTO_TRANSITION) {
+                    triggerSongEndSleep(player)
+                }
                 if (!suppressSnapshotSave && reason == Player.DISCONTINUITY_REASON_SEEK) {
                     saveCurrentSnapshot(player)
                 }
@@ -235,6 +292,51 @@ class PlaybackService : MediaSessionService() {
 
         serviceScope.launch {
             store.favorites.drop(1).collect { refreshButtons() }
+        }
+        if (sleepDeadlineElapsedMs != null || sleepAtSongEnd) {
+            restartSleepTicker()
+        }
+    }
+
+    private fun triggerSongEndSleep(player: Player) {
+        if (!sleepAtSongEnd) return
+        sleepAtSongEnd = false
+        sleepDeadlineElapsedMs = null
+        sleepTickerJob?.cancel()
+        sleepTickerJob = null
+        _sleepState.value = SleepTimerState()
+        player.playWhenReady = false
+        player.pause()
+        syncWidget()
+    }
+
+    private fun restartSleepTicker() {
+        sleepTickerJob?.cancel()
+        if (sleepDeadlineElapsedMs == null && !sleepAtSongEnd) return
+        sleepTickerJob = serviceScope.launch {
+            while (isActive) {
+                if (sleepAtSongEnd) {
+                    val p = session?.player
+                    val rem = if (p != null && p.duration > 0L) (p.duration - p.currentPosition).coerceAtLeast(0L) else null
+                    _sleepState.value = SleepTimerState(active = true, stopAtSongEnd = true, remainingMs = rem)
+                    delay(500L)
+                } else {
+                    val deadline = sleepDeadlineElapsedMs ?: break
+                    val left = deadline - SystemClock.elapsedRealtime()
+                    if (left <= 0L) {
+                        sleepDeadlineElapsedMs = null
+                        _sleepState.value = SleepTimerState()
+                        session?.player?.let { p ->
+                            p.playWhenReady = false
+                            p.pause()
+                        }
+                        syncWidget()
+                        break
+                    }
+                    _sleepState.value = SleepTimerState(active = true, stopAtSongEnd = false, remainingMs = left)
+                    delay(minOf(500L, left))
+                }
+            }
         }
     }
 
@@ -534,6 +636,8 @@ class PlaybackService : MediaSessionService() {
         }
         val last = currentWidgetState()?.copy(isPlaying = false)
         if (active === this) active = null
+        sleepTickerJob?.cancel()
+        sleepTickerJob = null
         restoredSessionPendingResume = false
         userDisabledShuffleInSession = false
         widgetTickerJob?.cancel()
