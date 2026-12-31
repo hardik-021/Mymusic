@@ -48,13 +48,9 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.QueueMusic
-import androidx.compose.material.icons.filled.Checkroom
 import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.FolderOff
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.Settings
@@ -320,11 +316,6 @@ fun SectionHeader(
 }
 
 @Composable
-fun SectionTitle(text: String) {
-    SectionHeader(title = text)
-}
-
-@Composable
 private fun Modifier.pressScale(interactionSource: MutableInteractionSource): Modifier {
     val pressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
@@ -385,81 +376,6 @@ fun PillButton(
                 contentColor = MaterialTheme.colorScheme.onPrimary,
             ),
             content = content,
-        )
-    }
-}
-
-@Composable
-fun CircularPlayButton(
-    playing: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    size: Dp = Dimens.PlayButtonSize,
-    iconSize: Dp = Dimens.PlayButtonIcon,
-    containerColor: Color = MaterialTheme.colorScheme.primary,
-    contentColor: Color = MaterialTheme.colorScheme.onPrimary,
-) {
-    val interactionSource = remember { MutableInteractionSource() }
-    Surface(
-        onClick = onClick,
-        modifier = modifier.pressScale(interactionSource).size(size),
-        interactionSource = interactionSource,
-        shape = AppShapes.Pill,
-        color = containerColor,
-        contentColor = contentColor,
-    ) {
-        Box(contentAlignment = Alignment.Center) {
-            Icon(
-                imageVector = if (playing) Icons.Default.Pause else Icons.Default.PlayArrow,
-                contentDescription = "Play/pause",
-                modifier = Modifier.size(iconSize),
-            )
-        }
-    }
-}
-
-@Composable
-fun FloatingPill(
-    modifier: Modifier = Modifier,
-    onClick: (() -> Unit)? = null,
-    containerColor: Color = MaterialTheme.colorScheme.surfaceContainer,
-    contentColor: Color = MaterialTheme.colorScheme.onSurface,
-    borderColor: Color? = MaterialTheme.colorScheme.outlineVariant,
-    tonalElevation: Dp = Dimens.ElevationLow,
-    contentPadding: PaddingValues = PaddingValues(horizontal = Dimens.Space16, vertical = Dimens.Space8),
-    content: @Composable RowScope.() -> Unit,
-) {
-    val border = borderColor?.let { BorderStroke(Dimens.BorderHairline, it) }
-    val inner: @Composable () -> Unit = {
-        Row(
-            modifier = Modifier.padding(contentPadding),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center,
-            content = content,
-        )
-    }
-    if (onClick != null) {
-        val interactionSource = remember { MutableInteractionSource() }
-        Surface(
-            onClick = onClick,
-            modifier = modifier.pressScale(interactionSource),
-            interactionSource = interactionSource,
-            shape = AppShapes.Pill,
-            color = containerColor,
-            contentColor = contentColor,
-            border = border,
-            tonalElevation = tonalElevation,
-            content = inner,
-        )
-    } else {
-        Surface(
-            modifier = modifier,
-            shape = AppShapes.Pill,
-            color = containerColor,
-            contentColor = contentColor,
-            border = border,
-            tonalElevation = tonalElevation,
-            content = inner,
         )
     }
 }

@@ -43,13 +43,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.Checkroom
-import androidx.compose.material.icons.filled.Forward10
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Replay10
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -117,14 +113,6 @@ private fun clampDarkStop(color: Color, maxLuma: Float): Color {
     ColorUtils.colorToHSL(color.toArgb(), hsl)
     hsl[1] = hsl[1].coerceAtLeast(0.22f)
     hsl[2] = hsl[2].coerceIn(0.08f, maxLuma)
-    return Color(ColorUtils.HSLToColor(hsl))
-}
-
-private fun clampLightStop(color: Color, minLuma: Float): Color {
-    val hsl = FloatArray(3)
-    ColorUtils.colorToHSL(color.toArgb(), hsl)
-    hsl[1] = hsl[1].coerceAtMost(0.42f)
-    hsl[2] = hsl[2].coerceAtLeast(minLuma)
     return Color(ColorUtils.HSLToColor(hsl))
 }
 

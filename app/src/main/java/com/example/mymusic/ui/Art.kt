@@ -19,8 +19,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.QueueMusic
-import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -377,27 +375,6 @@ fun PlaylistCollageArt(
                 }
             }
         }
-    }
-}
-
-@Composable
-fun SongArt(
-    song: Song?,
-    version: Int,
-    px: Int,
-    modifier: Modifier = Modifier,
-    corner: Dp = Dimens.CornerSmall,
-) {
-    AlbumArt(song = song, version = version, px = px, modifier = modifier, corner = corner)
-}
-
-/** Soft blurred version of the cover, used behind the player. */
-@Composable
-fun BlurredArt(song: Song?, version: Int, modifier: Modifier = Modifier) {
-    val bmp by rememberArt(song, version, 96)
-    val b = bmp
-    if (b != null) {
-        Image(b.asImageBitmap(), null, modifier.blur(Dimens.BlurRadius), contentScale = ContentScale.Crop)
     }
 }
 
