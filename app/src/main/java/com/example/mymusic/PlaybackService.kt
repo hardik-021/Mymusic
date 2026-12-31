@@ -24,7 +24,9 @@ import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.Timeline
 import androidx.media3.common.util.BitmapLoader
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
@@ -66,6 +68,9 @@ class PlaybackService : MediaSessionService() {
 
         @Volatile
         var artVersion: Int = 0
+
+        @Volatile
+        var suppressSnapshotSave: Boolean = false
 
         fun notifyLibraryChanged(ctx: Context, newArtVersion: Int) {
             artVersion = newArtVersion
@@ -113,6 +118,12 @@ class PlaybackService : MediaSessionService() {
 
         player.addListener(object : Player.Listener {
             override fun onAudioSessionIdChanged(audioSessionId: Int) = EqEngine.attach(audioSessionId)
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                if (playbackState == Player.STATE_READY || playbackState == Player.STATE_ENDED) {
+                    suppressSnapshotSave = false
+                }
+            }
+
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                 flushActiveListeningTime()
                 mediaItem?.let { item ->
@@ -120,8 +131,14 @@ class PlaybackService : MediaSessionService() {
                     if (id != null) {
                         val title = item.mediaMetadata.title?.toString()?.takeIf { it.isNotBlank() } ?: "MyMusic"
                         val artist = item.mediaMetadata.artist?.toString()?.takeIf { it.isNotBlank() } ?: "Unknown artist"
-                        store.recordPlay(id, title, artist)
-                        store.saveLastTrack(id, title, artist)
+                        if (player.playWhenReady) {
+                            store.recordPlay(id, title, artist)
+                        }
+                        if (!suppressSnapshotSave) {
+                            saveCurrentSnapshot(player)
+                        } else {
+                            store.saveLastTrack(id, title, artist)
+                        }
                     }
                 }
                 refreshButtons()
@@ -135,6 +152,7 @@ class PlaybackService : MediaSessionService() {
 
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 if (isPlaying) {
+                    suppressSnapshotSave = false
                     if (playStartedAtElapsedMs == null) {
                         playStartedAtElapsedMs = SystemClock.elapsedRealtime()
                     }
@@ -144,9 +162,39 @@ class PlaybackService : MediaSessionService() {
                     playStartedAtElapsedMs = null
                     widgetTickerJob?.cancel()
                     widgetTickerJob = null
+                    if (!suppressSnapshotSave) {
+                        saveCurrentSnapshot(player)
+                    }
                 }
                 syncWidget()
             }
+
+            override fun onPositionDiscontinuity(
+                oldPosition: Player.PositionInfo,
+                newPosition: Player.PositionInfo,
+                reason: Int,
+            ) {
+                if (!suppressSnapshotSave && reason == Player.DISCONTINUITY_REASON_SEEK) {
+                    saveCurrentSnapshot(player)
+                }
+            }
+
+            override fun onTimelineChanged(timeline: Timeline, reason: Int) {
+                if (!suppressSnapshotSave) {
+                    saveCurrentSnapshot(player)
+                }
+            }
+
+            override fun onPlayerError(error: PlaybackException) {
+                suppressSnapshotSave = false
+                if (player.hasNextMediaItem()) {
+                    player.seekToNextMediaItem()
+                    if (player.playWhenReady) player.prepare()
+                } else {
+                    player.stop()
+                }
+            }
+
             override fun onRepeatModeChanged(repeatMode: Int) = refreshButtons()
             override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) = refreshButtons()
         })
@@ -305,12 +353,37 @@ class PlaybackService : MediaSessionService() {
         widgetTickerJob = serviceScope.launch {
             while (isActive) {
                 delay(2000L)
-                if (session?.player?.isPlaying != true) break
+                val p = session?.player ?: break
+                if (!p.isPlaying) break
+                saveCurrentSnapshot(p)
                 if (MusicWidgetProvider.hasActiveWidgets(this@PlaybackService)) {
                     syncWidget()
                 }
             }
         }
+    }
+
+    fun saveCurrentSnapshot(player: Player? = session?.player, sync: Boolean = false) {
+        val p = player ?: return
+        if (p.mediaItemCount == 0) return
+        val item = p.currentMediaItem ?: return
+        val id = item.mediaId.toLongOrNull() ?: return
+        val title = item.mediaMetadata.title?.toString()?.takeIf { it.isNotBlank() } ?: "MyMusic"
+        val artist = item.mediaMetadata.artist?.toString()?.takeIf { it.isNotBlank() } ?: "Unknown artist"
+        val queueIds = ArrayList<Long>(p.mediaItemCount)
+        for (i in 0 until p.mediaItemCount) {
+            p.getMediaItemAt(i).mediaId.toLongOrNull()?.let { queueIds.add(it) }
+        }
+        val pos = p.currentPosition.coerceAtLeast(0L)
+        store.savePlaybackSnapshot(
+            songId = id,
+            title = title,
+            artist = artist,
+            positionMs = pos,
+            queueIds = queueIds,
+            queueIndex = p.currentMediaItemIndex.coerceIn(0, (queueIds.size - 1).coerceAtLeast(0)),
+            sync = sync,
+        )
     }
 
     fun syncWidget() {
@@ -374,12 +447,16 @@ class PlaybackService : MediaSessionService() {
                 stopSelf()
                 return@launch
             }
-            val lastId = store.getLastTrack()?.songId
+            val snap = store.getPlaybackSnapshot()
+            val lastId = snap?.songId ?: store.getLastTrack()?.songId
             val baseIdx = lastId?.let { id -> list.indexOfFirst { it.id == id } }?.takeIf { it >= 0 } ?: 0
             val idx = ((baseIdx + step) % list.size + list.size) % list.size
+            val resumePos = if (step == 0 && snap != null && list[idx].id == snap.songId) {
+                snap.positionMs.coerceIn(0L, (list[idx].durationMs - 500L).coerceAtLeast(0L))
+            } else 0L
             val p = session?.player ?: return@launch
             val av = artVersion
-            p.setMediaItems(list.map { it.toMediaItem(av) }, idx, 0L)
+            p.setMediaItems(list.map { it.toMediaItem(av) }, idx, resumePos)
             p.prepare()
             p.play()
             syncWidget()
@@ -424,12 +501,19 @@ class PlaybackService : MediaSessionService() {
 
     override fun onTaskRemoved(rootIntent: Intent?) {
         val p = session?.player
+        if (p != null && p.mediaItemCount > 0 && !suppressSnapshotSave) {
+            saveCurrentSnapshot(p, sync = true)
+        }
         if (p == null || !p.playWhenReady || p.mediaItemCount == 0) stopSelf()
     }
 
     override fun onDestroy() {
         flushActiveListeningTime()
         playStartedAtElapsedMs = null
+        val p = session?.player
+        if (p != null && p.mediaItemCount > 0 && !suppressSnapshotSave) {
+            saveCurrentSnapshot(p, sync = true)
+        }
         val last = currentWidgetState()?.copy(isPlaying = false)
         if (active === this) active = null
         widgetTickerJob?.cancel()

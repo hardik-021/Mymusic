@@ -11,6 +11,13 @@ data class Playlist(val id: Long, val name: String, val songIds: List<Long>)
 
 data class LastTrack(val songId: Long, val title: String, val artist: String)
 
+data class PlaybackSnapshot(
+    val songId: Long,
+    val positionMs: Long,
+    val queueIds: List<Long>,
+    val queueIndex: Int,
+)
+
 data class PlayEvent(val songId: Long, val timestampMs: Long, val title: String, val artist: String)
 
 enum class PlayerStyle(val key: String, val label: String) {
@@ -152,6 +159,54 @@ class Store(ctx: Context) {
             .putString("last_song_title", title)
             .putString("last_song_artist", artist)
             .apply()
+    }
+
+    fun savePlaybackSnapshot(
+        songId: Long,
+        title: String,
+        artist: String,
+        positionMs: Long,
+        queueIds: List<Long>,
+        queueIndex: Int,
+        sync: Boolean = false,
+    ) {
+        val editor = prefs.edit()
+            .putLong("last_song_id", songId)
+            .putString("last_song_title", title)
+            .putString("last_song_artist", artist)
+            .putLong("last_position_ms", positionMs.coerceAtLeast(0L))
+            .putString("last_queue_ids", JSONArray(queueIds).toString())
+            .putInt("last_queue_index", queueIndex.coerceAtLeast(0))
+        if (sync) editor.commit() else editor.apply()
+    }
+
+    fun clearPlaybackSnapshot() {
+        prefs.edit()
+            .remove("last_song_id")
+            .remove("last_song_title")
+            .remove("last_song_artist")
+            .remove("last_position_ms")
+            .remove("last_queue_ids")
+            .remove("last_queue_index")
+            .apply()
+    }
+
+    fun getPlaybackSnapshot(): PlaybackSnapshot? {
+        val id = prefs.getLong("last_song_id", -1L)
+        val queueIds = runCatching {
+            val raw = prefs.getString("last_queue_ids", null) ?: return@runCatching emptyList()
+            idsFromJsonList(JSONArray(raw))
+        }.getOrDefault(emptyList())
+        if (id <= 0L && queueIds.isEmpty()) return null
+        val pos = prefs.getLong("last_position_ms", 0L).coerceAtLeast(0L)
+        val idx = prefs.getInt("last_queue_index", 0).coerceAtLeast(0)
+        return PlaybackSnapshot(songId = id, positionMs = pos, queueIds = queueIds, queueIndex = idx)
+    }
+
+    private fun idsFromJsonList(a: JSONArray): List<Long> {
+        val out = ArrayList<Long>(a.length())
+        for (i in 0 until a.length()) out.add(a.getLong(i))
+        return out
     }
 
     fun getLastTrack(): LastTrack? {

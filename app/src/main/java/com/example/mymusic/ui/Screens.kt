@@ -155,6 +155,8 @@ fun App(
             if (event == Lifecycle.Event.ON_RESUME) {
                 granted = ContextCompat.checkSelfPermission(ctx, audioPerm) == PackageManager.PERMISSION_GRANTED
                 needsAttention = checkNeedsAttention(ctx)
+            } else if (event == Lifecycle.Event.ON_STOP) {
+                vm.saveSnapshotNow()
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)

@@ -916,7 +916,7 @@ fun MiniPlayer(
     modifier: Modifier = Modifier,
 ) {
     var posMs by remember(song.id) { mutableLongStateOf(vm.positionMs()) }
-    LaunchedEffect(song.id, ui.isPlaying) {
+    LaunchedEffect(song.id, ui.isPlaying, ui.durationMs, ui.index) {
         posMs = vm.positionMs()
         while (ui.isPlaying) {
             delay(400L)

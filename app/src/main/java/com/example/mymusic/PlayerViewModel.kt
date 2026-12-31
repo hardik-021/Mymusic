@@ -10,6 +10,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
@@ -149,6 +150,8 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     private var controller: MediaController? = null
     private var connecting = false
     private var pendingPlay: Pair<List<Song>, Int>? = null
+    private var libraryLoadedOnce = false
+    private var restoredOnce = false
     private var sleepJob: Job? = null
     private var cachedQueue: List<Song> = emptyList()
 
@@ -166,6 +169,10 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     private val listener = object : Player.Listener {
         override fun onEvents(player: Player, events: Player.Events) =
             sync(events.contains(Player.EVENT_TIMELINE_CHANGED))
+
+        override fun onPlayerError(error: PlaybackException) {
+            _status.tryEmit("Couldn't play that audio file")
+        }
     }
 
     fun ensureConnected() {
@@ -178,9 +185,13 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 controller = future.get().also { it.addListener(listener) }
                 sync(true)
-                pendingPlay?.let { (list, idx) ->
+                val queuedPlay = pendingPlay
+                if (queuedPlay != null) {
                     pendingPlay = null
-                    play(list, idx)
+                    restoredOnce = true
+                    play(queuedPlay.first, queuedPlay.second)
+                } else {
+                    maybeRestoreLastSession()
                 }
             } catch (e: Exception) {
                 _status.tryEmit("Couldn't start the player service")
@@ -217,8 +228,95 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
             allSongs.value = list
             byIdAll.value = list.associateBy { it.id }
             genreMap.value = genres
+            libraryLoadedOnce = true
             sync(true)
+            maybeRestoreLastSession()
         }
+    }
+
+    private fun songFileExists(song: Song): Boolean = runCatching {
+        ctx.contentResolver.openAssetFileDescriptor(song.uri, "r")?.use { true } ?: false
+    }.getOrDefault(false)
+
+    private fun resolveRestoredIndex(queue: List<Song>, savedSongId: Long, savedIndex: Int): Int {
+        if (savedIndex in queue.indices && queue[savedIndex].id == savedSongId) return savedIndex
+        val matchingIndices = queue.indices.filter { queue[it].id == savedSongId }
+        if (matchingIndices.isNotEmpty()) {
+            return matchingIndices.minByOrNull { kotlin.math.abs(it - savedIndex) } ?: matchingIndices.first()
+        }
+        return savedIndex.coerceIn(0, queue.lastIndex)
+    }
+
+    private fun maybeRestoreLastSession() {
+        val c = controller ?: return
+        if (!libraryLoadedOnce || restoredOnce) return
+        if (c.mediaItemCount > 0) {
+            restoredOnce = true
+            return
+        }
+        val snap = store.getPlaybackSnapshot()
+        if (snap == null) {
+            restoredOnce = true
+            return
+        }
+        restoredOnce = true
+        viewModelScope.launch {
+            val byId = byIdAll.value
+            val rawQueueIds = if (snap.queueIds.isNotEmpty()) snap.queueIds else listOf(snap.songId)
+            val resolved = withContext(Dispatchers.IO) {
+                val available = rawQueueIds.mapNotNull { id ->
+                    byId[id]?.takeIf { songFileExists(it) }
+                }
+                if (available.isEmpty()) return@withContext null
+                val targetIdx = resolveRestoredIndex(available, snap.songId, snap.queueIndex)
+                val targetSong = available[targetIdx]
+                val sameSong = targetSong.id == snap.songId
+                val posMs = if (sameSong) {
+                    snap.positionMs.coerceIn(0L, (targetSong.durationMs - 500L).coerceAtLeast(0L))
+                } else {
+                    0L
+                }
+                Triple(available, targetIdx, posMs)
+            }
+            if (resolved == null) {
+                store.clearPlaybackSnapshot()
+                sync(true)
+                return@launch
+            }
+            if (controller !== c || c.mediaItemCount > 0) return@launch
+            val (queue, idx, posMs) = resolved
+            val av = _artVersion.value
+            PlaybackService.suppressSnapshotSave = true
+            c.playWhenReady = false
+            c.setMediaItems(queue.map { it.toMediaItem(av) }, idx, posMs)
+            c.prepare()
+            sync(true)
+            delay(1500L)
+            PlaybackService.suppressSnapshotSave = false
+        }
+    }
+
+    fun saveSnapshotNow(syncWrite: Boolean = false) {
+        val c = controller ?: return
+        if (c.mediaItemCount == 0) return
+        val item = c.currentMediaItem ?: return
+        val id = item.mediaId.toLongOrNull() ?: return
+        val title = item.mediaMetadata.title?.toString()?.takeIf { it.isNotBlank() } ?: "MyMusic"
+        val artist = item.mediaMetadata.artist?.toString()?.takeIf { it.isNotBlank() } ?: "Unknown artist"
+        val queueIds = ArrayList<Long>(c.mediaItemCount)
+        for (i in 0 until c.mediaItemCount) {
+            c.getMediaItemAt(i).mediaId.toLongOrNull()?.let { queueIds.add(it) }
+        }
+        if (queueIds.isEmpty()) return
+        store.savePlaybackSnapshot(
+            songId = id,
+            title = title,
+            artist = artist,
+            positionMs = c.currentPosition.coerceAtLeast(0L),
+            queueIds = queueIds,
+            queueIndex = c.currentMediaItemIndex.coerceIn(0, queueIds.lastIndex),
+            sync = syncWrite,
+        )
     }
 
     // ---------------- transport ----------------
@@ -229,7 +327,10 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
             ensureConnected()
             return
         }
+        restoredOnce = true
+        PlaybackService.suppressSnapshotSave = false
         val av = _artVersion.value
+        c.playWhenReady = true
         c.setMediaItems(list.map { it.toMediaItem(av) }, index.coerceIn(0, list.lastIndex), 0L)
         c.prepare()
         c.play()
@@ -242,7 +343,16 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         play(list, (list.indices).random())
     }
 
-    fun togglePlay() { controller?.let { if (it.isPlaying) it.pause() else it.play() } }
+    fun togglePlay() {
+        controller?.let {
+            if (it.isPlaying) {
+                it.pause()
+            } else {
+                if (it.playbackState == Player.STATE_IDLE) it.prepare()
+                it.play()
+            }
+        }
+    }
     fun next() { controller?.seekToNextMediaItem() }
     fun prev() { controller?.seekToPrevious() }
     fun seekTo(ms: Long) { controller?.seekTo(ms) }
@@ -277,7 +387,10 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         val c = controller ?: return
         if (to in 0 until c.mediaItemCount) c.moveMediaItem(from, to)
     }
-    fun clearQueue() { controller?.clearMediaItems() }
+    fun clearQueue() {
+        controller?.clearMediaItems()
+        store.clearPlaybackSnapshot()
+    }
 
     // ---------------- sleep timer ----------------
     fun setSleepTimer(minutes: Int?) {
@@ -576,6 +689,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     override fun onCleared() {
+        saveSnapshotNow(syncWrite = true)
         controller?.release()
         super.onCleared()
     }
